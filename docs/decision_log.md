@@ -28,4 +28,4 @@ Format: decision / alternatives considered / reasoning / evidence (numbers from 
 ## 2026-10-17 — Repo layout: raw → interim → processed → stores
 - Alternatives: commit full parquet to repo
 - Reasoning: stores are rebuildable from pipeline scripts; raw verified by SHA256; GitHub 100MB file limit
-- Evidence: processed slice size = <fill after profiling>
+- Evidence: slice (Credit card + Checking or savings, 2025–2026) = 134,734 narrative rows → 51.3 MB zstd parquet; all 299,393 rows → 53.1 MB. Both under GitHub's 100 MB limit.
