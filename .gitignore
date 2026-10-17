@@ -1,0 +1,28 @@
+# --- secrets ---
+.env
+
+# --- python / tooling ---
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+.DS_Store
+
+# --- data: raw & interim never go into git (reproduce via download + SHA256) ---
+data/raw/*
+!data/raw/SOURCE.md
+data/interim/*
+!data/interim/.gitkeep
+
+# data/processed: whether the sliced parquet is committed depends on its size
+# (GitHub rejects single files > 100MB). Decide after profiling; until then ignore.
+data/processed/*
+!data/processed/.gitkeep
+
+# --- stores are fully rebuildable from src/complaint_agent/pipeline ---
+stores/*
+!stores/.gitkeep
+
+# --- runs: only key runs (baseline / ablations / blind test) are committed ---
+runs/scratch/
