@@ -12,6 +12,7 @@ __pycache__/
 # --- data: raw & interim never go into git (reproduce via download + SHA256) ---
 data/raw/*
 !data/raw/SOURCE.md
+!data/raw/SHA256SUMS
 data/interim/*
 !data/interim/.gitkeep
 

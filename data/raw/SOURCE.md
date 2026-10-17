@@ -3,11 +3,10 @@
 - Dataset: CFPB Consumer Complaint Database — narratives archive (public domain)
 - Archive page: https://www.consumerfinance.gov/foia-requests/foia-electronic-reading-room/cfpb-consumer-complaint-database-narratives-archive/
 - Field docs: https://cfpb.github.io/api/ccdb/fields.html
-- File: CCDB_Export_21_August_2026.zip
-- URL: https://files.consumerfinance.gov/f/documents/CCDB_Export_21_August_2026.zip
-- Downloaded on: <YYYY-MM-DD>
-- Size (bytes): <fill>
-- SHA256: <fill — `shasum -a 256 data/raw/CCDB_Export_21_August_2026.zip`>
+- Files: the archive is split into 21 period zips (NOT cumulative), e.g. CCDB_Export_21_August_2026.zip
+- URL pattern: https://files.consumerfinance.gov/f/documents/<file name>.zip
+- Downloaded files: listed in `src/complaint_agent/pipeline/download_raw.sh` (2025-01 .. 2026-08-14); download date: <YYYY-MM-DD>
+- Checksums: SHA256SUMS in this folder (`shasum -a 256 *.zip > SHA256SUMS`; verify with `shasum -a 256 -c SHA256SUMS`)
 
 Raw files in this folder are read-only and are NOT committed to git.
 Anyone can reproduce the dataset by downloading the URL above and checking the SHA256.
