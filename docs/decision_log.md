@@ -29,3 +29,14 @@ Format: decision / alternatives considered / reasoning / evidence (numbers from 
 - Alternatives: commit full parquet to repo
 - Reasoning: stores are rebuildable from pipeline scripts; raw verified by SHA256; GitHub 100MB file limit
 - Evidence: slice (Credit card + Checking or savings, 2025–2026) = 134,734 narrative rows → 51.3 MB zstd parquet; all 299,393 rows → 53.1 MB. Both under GitHub's 100 MB limit.
+
+## 2026-10-18 — SQL table holds all slice rows, with a `has_narrative` flag
+- Alternatives: only rows that have a narrative
+- Reasoning: narrative rows are ~45% of the slice and a self-selected sample; counting "most complained-about company" on them would be biased. RAG still indexes narrative rows only; both stores join on complaint_id. The flag lets the agent confirm "complaints exist but no narratives" before refusing.
+- Evidence: slice = 299,393 rows, 134,734 with narrative; parquet 53.1 MB vs 51.3 MB (size is not a factor)
+
+## 2026-10-18 — Time window 2025-01-01 .. 2026-08-31 (full download range)
+- Alternatives: cut at 2026-06-30 so both stores cover the same narrative period
+- Reasoning: keep true complaint counts for the full period; handle the narrative gap through test-set rules instead of truncating data
+- Consequence: narratives stop at end of July 2026 (Jul partial, Aug = 0). Questions that need narratives must stay on or before 2026-06-30; Jul–Aug 2026 content questions become refusal cases ("complaints exist, no public narratives")
+- Evidence: monthly counts in notebooks/00_explore_cfpb.ipynb Findings
