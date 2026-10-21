@@ -6,6 +6,7 @@
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+notebooks/playground.ipynb
 .pytest_cache/
 .DS_Store
 
