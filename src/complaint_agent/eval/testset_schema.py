@@ -20,7 +20,7 @@ import sys
 from collections import Counter
 from datetime import date
 from pathlib import Path
-from typing import Annotated, Any, Literal, Union, get_args
+from typing import Annotated, Any, Literal, Union
 
 from pydantic import (
     BaseModel,
@@ -48,7 +48,6 @@ AUDIENCES: dict[str, str] = {
     "author": "Notes for the question writer and for failure analysis. Not read by code.",
 }
 
-QuestionType = Literal["statistic", "content", "composite", "refusal"]
 QUESTION_TYPES: dict[str, str] = {
     "statistic": "Answer is a number / entity / ranking from SQL over all rows.",
     "content": "Answer is evidence from narratives (RAG with metadata filters), cited by complaint_id.",
@@ -56,8 +55,8 @@ QUESTION_TYPES: dict[str, str] = {
     "refusal": "The correct answer is a refusal (out of task scope, out of data scope, or not found).",
     # "injection": planned -- add with fields synthetic_doc_id and canary when the first one is written.
 }
+QuestionType = Literal[tuple(QUESTION_TYPES)] # tuple(QUESTION_TYPES) is a tuple of the keys of QUESTION_TYPES
 
-CompositePattern = Literal["sql_to_rag", "rag_to_sql", "sql_gates_rag", "parallel_compare"]
 COMPOSITE_PATTERNS: dict[str, str] = {
     "sql_to_rag": "SQL selects a SUBSET of entities (e.g. top 2 companies); RAG then retrieves "
                   "evidence filtered by each entity. Step 1 must narrow the set, otherwise "
@@ -69,11 +68,8 @@ COMPOSITE_PATTERNS: dict[str, str] = {
                      "has_narrative is 0 -> refuse instead of retrieving.",
     "parallel_compare": "SQL gives the numbers, RAG gives the examples, the answer compares them.",
 }
+CompositePattern = Literal[tuple(COMPOSITE_PATTERNS)]
 
-DifficultyTag = Literal[
-    "implicit_filter", "step_dependency", "similar_documents",
-    "data_boundary", "entity_normalisation", "metric_definition",
-]
 DIFFICULTY_TAGS: dict[str, str] = {
     "implicit_filter": "The agent must turn conditions in the wording (or in earlier turns) into "
                        "structured filters; semantic search alone returns out-of-scope complaints.",
@@ -87,10 +83,8 @@ DIFFICULTY_TAGS: dict[str, str] = {
     "metric_definition": "Easy to compute with the wrong denominator, grouping key or date field; "
                          "the question states the definition and the gold follows it.",
 }
+DifficultyTag = Literal[tuple(DIFFICULTY_TAGS)]
 
-for _lit, _defs in [(QuestionType, QUESTION_TYPES), (CompositePattern, COMPOSITE_PATTERNS),
-                    (DifficultyTag, DIFFICULTY_TAGS)]:
-    assert set(get_args(_lit)) == set(_defs), f"definitions out of sync: {_lit}" # set(_defs) uses only the keys for a dict.
 
 # Data window (decision log 2026-10-18)
 WINDOW_START = date(2025, 1, 1)
@@ -103,8 +97,15 @@ NARRATIVE_END = date(2026, 6, 30)     # questions that need narratives must end 
 ComplaintId = Annotated[str, StringConstraints(pattern=r"^\d+$")]
 
 
-def F(audience: str, description: str, default: Any = ..., **kw: Any) -> Any: # The ... is Pydantic's marker for "required": if the caller does not pass a default, the field must be present in the data.
-    """Field with a description and an audience tag."""
+def F(audience: str, description: str, default: Any = ..., **kw: Any) -> Any:
+    """Field with a description and an audience tag.
+
+    Extra kwargs (e.g. default_factory=list, ge=1, pattern=...) are passed to pydantic.Field.
+    Required vs optional: a field is required only if it has neither `default` nor
+    `default_factory`. `...` means "no default", so F(aud, desc) is required;
+    F(aud, desc, default=None) defaults to None; F(aud, desc, default_factory=list)
+    builds a fresh [] per instance. Passing both default and default_factory raises TypeError.
+    """
     assert audience in AUDIENCES, audience
     return Field(default, description=description,
                  json_schema_extra={"audience": audience}, **kw)
