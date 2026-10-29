@@ -35,7 +35,7 @@ DATE_MAX = "2026-08-31"
 # Frozen data -> expected values are constants. They double as a regression test:
 # if a change to cleaning or normalisation alters a count, the build fails.
 EXPECTED_ROWS = 299_393
-EXPECTED_NARRATIVE_ROWS = 134_734   # confirm with the trim / not-null check before trusting
+EXPECTED_NARRATIVE_ROWS = 134_734
 
 # --------------------------------------------------------------------------- column contract
 # Explicit mapping, not an automatic snake_case conversion: the output schema is a
@@ -92,7 +92,6 @@ def stage_raw(con: duckdb.DuckDBPyConnection) -> None:
 def build_slice(con: duckdb.DuckDBPyConnection) -> None:
     """Create table `complaints_slice` from view `raw`.
 
-    TODO (YJ) — one CREATE TABLE ... AS SELECT that:
       1. renames every column per RENAME (build the select list from the dict,
          so the mapping lives in one place)
       2. normalises strings: trim, and empty string -> NULL   (NULLIF(trim(x), ''))
