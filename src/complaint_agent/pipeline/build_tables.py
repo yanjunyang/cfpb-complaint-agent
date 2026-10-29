@@ -185,6 +185,9 @@ CHECKS: dict[str, str] = {
     #   has_narrative = (narrative IS NOT NULL) on every row
     "has_narrative check":  
         f"""SELECT count(*) FROM complaints_slice WHERE has_narrative <> (consumer_complaint_narrative IS NOT NULL)""",
+    # date_sent_to_company not NULL
+       "date_sent_to_company check":
+       "SELECT count(*) FROM complaints_slice WHERE date_sent_to_company IS NULL",
     
 }
 
