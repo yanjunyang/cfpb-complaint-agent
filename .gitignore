@@ -17,10 +17,10 @@ data/raw/*
 data/interim/*
 !data/interim/.gitkeep
 
-# data/processed: whether the sliced parquet is committed depends on its size
-# (GitHub rejects single files > 100MB). Decide after profiling; until then ignore.
+# data/processed: complaints.parquet is rebuildable and may exceed GitHub's 100MB limit.
 data/processed/*
 !data/processed/.gitkeep
+data/processed/complaints.parquet
 
 # --- stores are fully rebuildable from src/complaint_agent/pipeline ---
 stores/*
