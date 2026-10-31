@@ -9,3 +9,8 @@ dependencies = [
     "pyarrow>=26.0.0",
     "pydantic>=2.14.1",
 ]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
