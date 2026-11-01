@@ -42,7 +42,7 @@ def run(n, hits, n_results, far, seed=0):
 
     t = time.perf_counter()
     r = col.query(query_embeddings=[q.tolist()], n_results=n_results,
-                  where={"company": "A"})
+                  where={"company": "A"}) # asks Chroma for the nearest stored vectors to q
     ms = (time.perf_counter() - t) * 1000
     got = r["ids"][0]
 
