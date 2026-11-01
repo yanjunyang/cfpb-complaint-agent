@@ -7,17 +7,16 @@ Full rebuild every run: the CFPB archive is frozen and the 13 monthly files do n
 overlap, so there is nothing to load incrementally.
 
 Run from the repo root:
-    uv run python -m complaint_agent.pipeline.build_tables            # no narrative cleaning yet
-    uv run python -m complaint_agent.pipeline.build_tables --clean    # once clean_narrative() exists
+    uv run python -m complaint_agent.pipeline.build_tables
 """
 
 from __future__ import annotations
 
-import argparse
 import os
 import sys
 import time
 from pathlib import Path
+import re
 
 import duckdb
 
@@ -63,6 +62,22 @@ RENAME: dict[str, str] = {
 NARRATIVE_COL = "consumer_complaint_narrative"
 
 
+# --------------------------------------------------------------------------- redaction rules
+R1 = r"(?:X{4}/X{4}/|XX/XX/)(?:(?:year>|scrub>)/)?(\d{4}|\d{2})"
+R2 = r"(?:X{4}/X{4}/|XX/XX/)(?:XXXX|year>|scrub>)"
+R3 = r"X{2,}(?: +X{2,})*"
+R6_1 = r"\\n" # literal backslash + n; a raw string so re.sub does not read \n as a newline
+R6_2 = r"[ \t]+" # [ \t] covers spaces and tabs only.
+R6_3 = r" *\n *" # spaces around newlines
+R6_4 = r"\n{2,}" # 2+ newlines
+# Space only where a placeholder is glued to a letter, digit, or another placeholder.
+# Punctuation stays attached. A lookbehind must be fixed width, so the 6-char
+# [DATE] and the 10-char [REDACTED] are two assertions joined by |.
+SEPARATE = (
+    r"(?:(?<=\[DATE\])|(?<=\[REDACTED\]))(?=[A-Za-z0-9]|\[DATE\]|\[REDACTED\])"
+    r"|(?<=[A-Za-z0-9])(?=\[DATE\]|\[REDACTED\])"
+)
+
 # =========================================================================== stage 1: read
 def stage_raw(con: duckdb.DuckDBPyConnection) -> None:
     """Create view `raw` over all interim CSVs, every column read as VARCHAR.
@@ -88,7 +103,7 @@ def stage_raw(con: duckdb.DuckDBPyConnection) -> None:
         )
 
 
-# =========================================================================== stage 2: transform (YJ)
+# =========================================================================== stage 2: transform
 def build_slice(con: duckdb.DuckDBPyConnection) -> None:
     """Create table `complaints_slice` from view `raw`.
 
@@ -135,31 +150,38 @@ def build_slice(con: duckdb.DuckDBPyConnection) -> None:
     ''')
 
 
-# =========================================================================== stage 3: clean (YJ, later)
+# =========================================================================== stage 3: clean
 def clean_narrative(text: str | None) -> str | None:
-    """Normalise CFPB redaction artefacts in one narrative.
-
-    TODO (YJ), rules from project doc section 8 "脱敏痕迹与清洗":
-      - runs of XXXX (incl. separated by spaces/slashes, e.g. 'XX/XX/XXXX') -> one '[REDACTED]'
-      - remove 'year>' and 'scrub>' tag fragments
-      - collapse repeated whitespace
-      - keep '{$1,234.00}' amount markers as they are
-    Pure function: no I/O, None in -> None out. Unit-test it in tests/ with real
-    snippets copied from 01_read_samples.ipynb before running it on 134k rows.
     """
-    raise NotImplementedError
+    Normalise CFPB redaction artefacts in one narrative (rules R1–R6, project design §1).
+
+    Pure function: no I/O or global state. None in -> None out (NULL narratives must stay NULL,
+    or the has_narrative check fails). Order matters: R1 before R2 before R3.
+    """
+
+    if text is None:
+        return None
+    text = re.sub(R1, r"[DATE]\1", text)
+    text = re.sub(R2, "[DATE]", text)
+    text = re.sub(R3, "[REDACTED]", text)
+    text = re.sub(SEPARATE, " ", text)
+    text = re.sub(R6_1, "\n", text)
+    text = re.sub(R6_2, " ", text)
+    text = re.sub(R6_3, "\n", text)
+    text = re.sub(R6_4, "\n\n", text)
+    return text.strip()
 
 
 def apply_cleaning(con: duckdb.DuckDBPyConnection) -> None:
     """Rewrite the narrative column of `complaints_slice` with clean_narrative()."""
     con.create_function(
-        "clean_narrative", clean_narrative, [duckdb.typing.VARCHAR], duckdb.typing.VARCHAR,
+        "clean_narrative", clean_narrative, [duckdb.sqltypes.VARCHAR], duckdb.sqltypes.VARCHAR,
         null_handling="special",          # pass NULLs into the function instead of skipping it
     )
     con.execute(f"UPDATE complaints_slice SET {NARRATIVE_COL} = clean_narrative({NARRATIVE_COL})")
 
 
-# =========================================================================== stage 4: audit (YJ)
+# =========================================================================== stage 4: audit
 # Each check is a query returning the number of violating rows; 0 = pass.
 # Same idea as a dbt test (a test is a query that returns failing rows).
 CHECKS: dict[str, str] = {
@@ -239,21 +261,13 @@ def publish(con: duckdb.DuckDBPyConnection) -> None:
 
 
 # =========================================================================== main
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--clean", action="store_true",
-                        help="apply clean_narrative() to the narrative column")
-    args = parser.parse_args(argv)
-
+def main() -> int:
     t0 = time.perf_counter()
     con = duckdb.connect()   # in-memory build connection; external file access ON (it reads CSVs)
 
     print("1/5 reading interim CSVs");            stage_raw(con)
     print("2/5 building slice");                  build_slice(con)
-    if args.clean:
-        print("3/5 cleaning narratives");         apply_cleaning(con)
-    else:
-        print("3/5 cleaning skipped (--clean not set)")
+    print("3/5 cleaning narratives");             apply_cleaning(con)
     print("4/5 checks")
     failures = run_checks(con)
     if failures:
