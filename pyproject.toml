@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Evaluation-first complaint analysis agent (SQL + RAG) on the CFPB Consumer Complaint Database"
 requires-python = ">=3.12"
 dependencies = [
+    "chromadb>=1.5.9",
     "duckdb>=1.5.6",
     "ipykernel>=7.4.0",
     "numpy>=2.5.4",
