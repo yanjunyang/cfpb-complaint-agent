@@ -1,0 +1,34 @@
+# Unit tests on every push and pull request.
+#
+# CI has no data: stores/ and data/processed/ are not in git (rebuildable, too large), so the tests
+# that need stores/complaints.duckdb are skipped here (-rs prints which ones). Those, plus the
+# start-up schema check in sql_description.py, are what catch drift in the real store; run
+# `uv run pytest` locally after a rebuild.
+#
+# The evaluation regression run (agent + blind set + thresholds) is a separate job, planned for 2026.12.
+
+name: tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:        # "Run workflow" button in the Actions tab
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10
+        with:
+          enable-cache: true   # caches downloaded packages, keyed on uv.lock
+
+      # --locked: fail if uv.lock is out of date with pyproject.toml, instead of silently re-resolving.
+      # Python comes from .python-version (3.12); uv installs it, no setup-python needed.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run tests
+        run: uv run pytest -q -rs
