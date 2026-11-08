@@ -137,6 +137,7 @@ class cfpb_Agent():
 
 if __name__ == "__main__":
     agent = cfpb_Agent()
-    question = "In April 2026, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
-    result = agent.invoke(question=question, qid="sql_call_test")
+    question_1 = "In April 2026, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
+    question_2 = "In April 2029, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
+    result = agent.invoke(question=question_2, qid="sql_call_test")
     print(result)
