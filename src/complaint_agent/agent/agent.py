@@ -87,13 +87,14 @@ class cfpb_Agent():
             return "reject"
         if names == {"structured_output_tool"}:
             return "finish"
-        if already_requested >= self.tool_call_cap or not calls:
+        if already_requested >= self.tool_call_cap or state["tool_call_count"] > self.tool_call_cap:
             return "force_stop"
         return "tools"
     
 
     def reject_mixed_node(self, state: State) -> dict:
         calls = state["messages"][-1].tool_calls
+        pending_sql = sum(c["name"] != "structured_output_tool" for c in calls)
         warning = (
             "Do not call sql_select_tool and structured_output_tool in the same turn. "
             "Run the SQL calls first. Call structured_output_tool only after those results are back."
@@ -102,7 +103,8 @@ class cfpb_Agent():
             "messages": [
                 ToolMessage(content=warning, tool_call_id=c["id"], name=c["name"], status="error")
                 for c in calls
-            ]
+            ],
+            "tool_call_count": state["tool_call_count"] - pending_sql, # subtract the tool count for rejected tool calls
         }
     
 
@@ -113,7 +115,7 @@ class cfpb_Agent():
     
 
     def force_stop_node(self, state: State) -> dict:
-        return {"run_error": f"max_iterations reached ({self.tool_call_cap})", "AgentOutput": None}
+        return {"run_error": f"max_iterations reached or will reach ({self.tool_call_cap})", "AgentOutput": None}
 
 
     def build_graph(self):
