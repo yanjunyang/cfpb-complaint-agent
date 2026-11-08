@@ -50,6 +50,8 @@ def build_structured_output_tool() -> BaseTool:
 class State(TypedDict):
     messages: Annotated[list, add_messages]
     AgentOutput: FinalOutput | None
+    tool_call_count: int
+    run_error: str | None
 
 
 class cfpb_Agent():
@@ -58,6 +60,7 @@ class cfpb_Agent():
         self.con = open_readonly(self.store)
         self.tools = [build_sql_tool(self.con)]
         self.output_tool = build_structured_output_tool()
+        self.tool_call_cap = 5
         self.state = State()
         self.reasoning_effort = "low"
         self.model = "gpt-6.1-terra"
@@ -69,19 +72,24 @@ class cfpb_Agent():
 
     def chatbot_node(self, state: State) -> dict:
         llm_result = self.llm_with_tools.invoke(state["messages"])
-        return {"messages": [llm_result]}
+        calls = getattr(llm_result, "tool_calls", None) or []
+        tool_call_count = sum(c["name"] != "structured_output_tool" for c in calls)
+        return {"messages": [llm_result], "tool_call_count": state["tool_call_count"] + tool_call_count}
     
 
     def route_after_chatbot(self, state: State) -> str:
         calls = getattr(state["messages"][-1], "tool_calls", None) or []
         names = {c["name"] for c in calls}
+        pending_sql = sum(c["name"] != "structured_output_tool" for c in calls)
+        already_requested = state["tool_call_count"] - pending_sql
+
         if "structured_output_tool" in names and "sql_select_tool" in names:
             return "reject"
-        if "structured_output_tool" in names:
+        if names == {"structured_output_tool"}:
             return "finish"
-        if calls:
-            return "tools"
-        return "finish"  # model stopped without a tool call
+        if already_requested >= self.tool_call_cap or not calls:
+            return "force_stop"
+        return "tools"
     
 
     def reject_mixed_node(self, state: State) -> dict:
@@ -102,6 +110,10 @@ class cfpb_Agent():
         call = next(c for c in state["messages"][-1].tool_calls if c["name"] == "structured_output_tool")
         # What will return if validate fails?
         return {"AgentOutput": FinalOutput.model_validate(call["args"]["ai_message"])}
+    
+
+    def force_stop_node(self, state: State) -> dict:
+        return {"run_error": f"max_iterations reached ({self.tool_call_cap})", "AgentOutput": None}
 
 
     def build_graph(self):
@@ -110,16 +122,18 @@ class cfpb_Agent():
         builder.add_node("tools", ToolNode(self.tools))
         builder.add_node("finish", self.finish_node)
         builder.add_node("reject", self.reject_mixed_node)
+        builder.add_node("force_stop", self.force_stop_node)
 
         builder.add_edge(START, "chatbot")
         builder.add_conditional_edges(
             "chatbot",
             self.route_after_chatbot,
-            {"tools": "tools", "finish": "finish", "reject": "reject"},
+            {"tools": "tools", "finish": "finish", "reject": "reject", "force_stop": "force_stop"},
         )
         builder.add_edge("tools", "chatbot")
         builder.add_edge("reject", "chatbot")
         builder.add_edge("finish", END)
+        builder.add_edge("force_stop", END)
         return builder.compile()
 
 
@@ -129,7 +143,9 @@ class cfpb_Agent():
 
     def invoke(self, *, question: str, qid=None, trace_path=None) -> str:
         result = self.graph.invoke(
-            {"messages": [HumanMessage(content=question)]},
+            {"messages": [HumanMessage(content=question)],
+             "tool_call_count": 0,
+             "run_error": None},
             config={"metadata": {"qid": qid if qid else "default"}},
         )
         return result["AgentOutput"]
@@ -139,5 +155,5 @@ if __name__ == "__main__":
     agent = cfpb_Agent()
     question_1 = "In April 2026, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
     question_2 = "In April 2029, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
-    result = agent.invoke(question=question_2, qid="sql_call_test")
+    result = agent.invoke(question=question_1, qid="sql_call_test")
     print(result)
