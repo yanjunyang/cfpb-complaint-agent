@@ -14,6 +14,8 @@ from langgraph.prebuilt import ToolNode, tools_condition
 from pathlib import Path
 from complaint_agent.eval.trace_schema import SqlStep, FinalOutput
 
+from IPython.display import Image, display
+
 load_dotenv()
 
 # Set database connection
@@ -119,7 +121,11 @@ class cfpb_Agent():
         builder.add_edge("reject", "chatbot")
         builder.add_edge("finish", END)
         return builder.compile()
-    
+
+
+    def show_graph(self):
+        display(Image(self.graph.get_graph().draw_mermaid_png()))
+
 
     def invoke(self, *, question: str, qid=None, trace_path=None) -> str:
         result = self.graph.invoke(
