@@ -93,7 +93,8 @@ class Claim(Strict):
 
 
 class FinalOutput(Strict):
-    claims: list[Claim] = Field(default_factory=list)
+    claims: list[Claim] = Field(default_factory=list,
+    description="A list of raw AI replies made by the agent. Each claim is a string and a list of cited IDs.")
     answer_value: float | None = Field(
         default=None, strict=True,
         description="If the question asks for a single number, that number; otherwise None. "
