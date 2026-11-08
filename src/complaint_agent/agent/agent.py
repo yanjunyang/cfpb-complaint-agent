@@ -24,14 +24,21 @@ STORE = ROOT / "stores" / "complaints.duckdb"
 def build_sql_tool(con) -> BaseTool:
     description = build_sql_tool_description(con=con, max_rows=100)
 
-    @tool("sql_select_tool", description=description, response_format="content_and_artifact")
-    def sql_select_tool(query: str) -> tuple[str, SqlStep]:
+    @tool("sql_select_tool", description=description)
+    def sql_select_tool(query: str) -> str:
         """Run one SELECT against the complaints table."""
         sql_result = run_sql(con, query)
-        return format_for_llm(sql_result), sql_result.to_step(query)
+        sql_step = sql_result.to_step(query)
+        return format_for_llm(sql_result)
 
     return sql_select_tool
 
+
+def build_structured_output_tool(ai_message: FinalOutput) -> BaseTool:
+    @tool("structured_output_tool", description="This is the final step tool call to output the structured agent final result")
+    def structured_output_tool(ai_message: FinalOutput) -> FinalOutput:
+        return ai_message
+    return structured_output_tool
 
 # Define agent state
 class State(TypedDict):
