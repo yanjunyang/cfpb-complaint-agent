@@ -2,7 +2,7 @@ from typing import Annotated
 from typing_extensions import TypedDict
 from dotenv import load_dotenv
 from langgraph.graph.message import add_messages
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 
@@ -34,10 +34,14 @@ def build_sql_tool(con) -> BaseTool:
     return sql_select_tool
 
 
-def build_structured_output_tool(ai_message: FinalOutput) -> BaseTool:
-    @tool("structured_output_tool", description="This is the final step tool call to output the structured agent final result")
+def build_structured_output_tool() -> BaseTool:
+    @tool(
+        "structured_output_tool",
+        description="Final step: return the structured agent result. This tool cannot be used with other tools simultaneously",
+    )
     def structured_output_tool(ai_message: FinalOutput) -> FinalOutput:
         return ai_message
+
     return structured_output_tool
 
 # Define agent state
@@ -51,14 +55,14 @@ class cfpb_Agent():
         self.store = STORE
         self.con = open_readonly(self.store)
         self.tools = [build_sql_tool(self.con)]
+        self.output_tool = build_structured_output_tool()
         self.state = State()
-        self.graph = self.build_graph()
         self.reasoning_effort = "low"
         self.model = "gpt-6.1-terra"
         self.llm = ChatOpenAI(model=self.model, reasoning_effort=self.reasoning_effort)
-        self.llm_with_tools = self.llm.bind_tools(self.tools) if self.tools else self.llm
+        self.llm_with_tools = self.llm_with_tools = self.llm.bind_tools([*self.tools, self.output_tool],tool_choice="required",)
         self.llm_with_tools_and_output = self.llm_with_tools.with_structured_output(FinalOutput, include_raw=True)
-        self.builder = self.build_graph()
+        self.graph = self.build_graph()
     
 
     def chatbot_node(self, state: State) -> dict:
@@ -66,22 +70,55 @@ class cfpb_Agent():
         return {"messages": [llm_result]}
     
 
-    def strucutred_output_node(self, state: State) -> dict:
-        res = self.llm_with_tools_and_output.invoke(state["messages"])
-        return {"AgentOutput": res["parsed"]}
+    def route_after_chatbot(self, state: State) -> str:
+        calls = getattr(state["messages"][-1], "tool_calls", None) or []
+        names = {c["name"] for c in calls}
+        if "structured_output_tool" in names and "sql_select_tool" in names:
+            return "reject"
+        if "structured_output_tool" in names:
+            return "finish"
+        if calls:
+            return "tools"
+        return "finish"  # model stopped without a tool call
+    
+
+    def reject_mixed_node(self, state: State) -> dict:
+        calls = state["messages"][-1].tool_calls
+        warning = (
+            "Do not call sql_select_tool and structured_output_tool in the same turn. "
+            "Run the SQL calls first. Call structured_output_tool only after those results are back."
+        )
+        return {
+            "messages": [
+                ToolMessage(content=warning, tool_call_id=c["id"], name=c["name"], status="error")
+                for c in calls
+            ]
+        }
+    
+
+    def finish_node(self, state: State) -> dict:
+        call = next(c for c in state["messages"][-1].tool_calls if c["name"] == "structured_output_tool")
+        # What will return if validate fails?
+        return {"AgentOutput": FinalOutput.model_validate(call["args"]["ai_message"])}
 
 
     def build_graph(self):
         builder = StateGraph(State)
         builder.add_node("chatbot", self.chatbot_node)
         builder.add_node("tools", ToolNode(self.tools))
-        builder.add_node("strucutred_output", self.strucutred_output_node)
+        builder.add_node("finish", self.finish_node)
+        builder.add_node("reject", self.reject_mixed_node)
 
         builder.add_edge(START, "chatbot")
-        builder.add_conditional_edges("chatbot", tools_condition, {"tools": "tools", END: "strucutred_output"})
+        builder.add_conditional_edges(
+            "chatbot",
+            self.route_after_chatbot,
+            {"tools": "tools", "finish": "finish", "reject": "reject"},
+        )
         builder.add_edge("tools", "chatbot")
-        self.graph = builder.compile()
-        return self.graph
+        builder.add_edge("reject", "chatbot")
+        builder.add_edge("finish", END)
+        return builder.compile()
     
 
     def invoke(self, *, question: str, qid=None, trace_path=None) -> str:
