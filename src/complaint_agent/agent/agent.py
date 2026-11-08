@@ -16,6 +16,8 @@ from complaint_agent.eval.trace_schema import FinalOutput, ReasoningEffort, SqlS
 
 from IPython.display import Image, display
 
+import pydantic
+
 load_dotenv()
 
 # Set database connection
@@ -73,28 +75,13 @@ class cfpb_Agent():
     def chatbot_node(self, state: State) -> dict:
         llm_result = self.llm_with_tools.invoke(state["messages"])
         calls = getattr(llm_result, "tool_calls", None) or []
-        tool_call_count = sum(c["name"] != "structured_output_tool" for c in calls)
+        tool_call_count = len(calls)
         return {"messages": [llm_result], "tool_call_count": state["tool_call_count"] + tool_call_count}
-    
-
-    def route_after_chatbot(self, state: State) -> str:
-        calls = getattr(state["messages"][-1], "tool_calls", None) or []
-        names = {c["name"] for c in calls}
-        pending_sql = sum(c["name"] != "structured_output_tool" for c in calls)
-        already_requested = state["tool_call_count"] - pending_sql
-
-        if "structured_output_tool" in names and "sql_select_tool" in names:
-            return "reject"
-        if names == {"structured_output_tool"}:
-            return "finish"
-        if already_requested >= self.tool_call_cap or state["tool_call_count"] > self.tool_call_cap:
-            return "force_stop"
-        return "tools"
     
 
     def reject_mixed_node(self, state: State) -> dict:
         calls = state["messages"][-1].tool_calls
-        pending_sql = sum(c["name"] != "structured_output_tool" for c in calls)
+        pending_sql = len(calls)
         warning = (
             "Do not call sql_select_tool and structured_output_tool in the same turn. "
             "Run the SQL calls first. Call structured_output_tool only after those results are back."
@@ -110,12 +97,38 @@ class cfpb_Agent():
 
     def finish_node(self, state: State) -> dict:
         call = next(c for c in state["messages"][-1].tool_calls if c["name"] == "structured_output_tool")
-        # What will return if validate fails?
-        return {"AgentOutput": FinalOutput.model_validate(call["args"]["ai_message"])}
+        try:
+            return {"AgentOutput": FinalOutput.model_validate(call["args"]["ai_message"])}
+        except pydantic.ValidationError as e:
+            warning = f"The structured output tool returned an invalid response. Please try again. Error: {e}"
+            return {"messages": [ToolMessage(content=warning, tool_call_id=call["id"], name=call["name"], status="error")]}
     
 
     def force_stop_node(self, state: State) -> dict:
         return {"run_error": f"max_iterations reached or will reach ({self.tool_call_cap})", "AgentOutput": None}
+    
+
+    def route_after_chatbot(self, state: State) -> str:
+        calls = getattr(state["messages"][-1], "tool_calls", None) or []
+        names = {c["name"] for c in calls}
+        pending_sql = len(calls)
+        already_requested = state["tool_call_count"] - pending_sql
+
+        if "structured_output_tool" in names and "sql_select_tool" in names:
+            return "reject"
+        if "structured_output_tool" in names:
+            return "finish"
+        if already_requested >= self.tool_call_cap or state["tool_call_count"] > self.tool_call_cap:
+            return "force_stop"
+        return "tools"
+    
+
+    def route_after_finish(self, state: State) -> str:
+        if isinstance(state["messages"][-1], ToolMessage):
+            if state["tool_call_count"] >= self.tool_call_cap:
+                return "force_stop"
+            return "retry"
+        return "end"
 
 
     def build_graph(self):
@@ -132,9 +145,13 @@ class cfpb_Agent():
             self.route_after_chatbot,
             {"tools": "tools", "finish": "finish", "reject": "reject", "force_stop": "force_stop"},
         )
+        builder.add_conditional_edges(
+            "finish",
+            self.route_after_finish,
+            {"retry": "chatbot", "end": END, "force_stop": "force_stop"},
+        )
         builder.add_edge("tools", "chatbot")
         builder.add_edge("reject", "chatbot")
-        builder.add_edge("finish", END)
         builder.add_edge("force_stop", END)
         return builder.compile()
 
