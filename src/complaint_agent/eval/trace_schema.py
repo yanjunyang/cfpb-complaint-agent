@@ -14,6 +14,8 @@ Writer contract (the agent side must follow it, or grading is wrong without an e
     completed so far, `final_output` = None (use try/finally in the runner).
   * hitting the iteration cap without a final answer is written the same way:
     `run_error` = "max_iterations reached (<n>)", `final_output` = None (graded as runtime error).
+  * `reasoning_effort` is the value passed to `ChatOpenAI(reasoning_effort=...)` when the
+    caller set one. Omit it, or write null, when the request left the provider default.
 
 Check a file:
     uv run python src/complaint_agent/eval/trace_schema.py runs/<run_id>/trace.jsonl
@@ -82,6 +84,9 @@ class RagStep(Strict):
 
 Step = Union[LlmStep, SqlStep, RagStep]   # unambiguous: `kind` and `tool` are Literals
 
+# Values ChatOpenAI accepts for reasoning_effort. A trace records the one this run used.
+ReasoningEffort = Literal["none", "minimal", "low", "medium", "high", "xhigh"]
+
 
 # --------------------------------------------------------------------------- #
 # Final output (what the agent returns; the agent's structured-output schema)
@@ -111,6 +116,7 @@ class TraceRecord(Strict):
     run_id: str
     qid: str = Field(pattern=r"^C-\d{3}$")
     model: str
+    reasoning_effort: ReasoningEffort | None = None
     steps: list[Step] = Field(default_factory=list)
     final_output: FinalOutput | None = None
     run_error: str | None = None

@@ -12,7 +12,7 @@ from complaint_agent.tools.sql_description import build_sql_tool_description
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from pathlib import Path
-from complaint_agent.eval.trace_schema import SqlStep, FinalOutput
+from complaint_agent.eval.trace_schema import FinalOutput, ReasoningEffort, SqlStep
 
 from IPython.display import Image, display
 
@@ -62,7 +62,7 @@ class cfpb_Agent():
         self.output_tool = build_structured_output_tool()
         self.tool_call_cap = 5
         self.state = State()
-        self.reasoning_effort = "low"
+        self.reasoning_effort: ReasoningEffort = "low"
         self.model = "gpt-6.1-terra"
         self.llm = ChatOpenAI(model=self.model, reasoning_effort=self.reasoning_effort)
         self.llm_with_tools = self.llm_with_tools = self.llm.bind_tools([*self.tools, self.output_tool],tool_choice="required",)
