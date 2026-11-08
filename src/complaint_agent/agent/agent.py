@@ -52,7 +52,7 @@ def build_structured_output_tool() -> BaseTool:
 class State(TypedDict):
     messages: Annotated[list, add_messages]
     AgentOutput: FinalOutput | None
-    tool_call_count: int
+    llm_call_count: int
     run_error: str | None
 
 
@@ -62,7 +62,7 @@ class cfpb_Agent():
         self.con = open_readonly(self.store)
         self.tools = [build_sql_tool(self.con)]
         self.output_tool = build_structured_output_tool()
-        self.tool_call_cap = 5
+        self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
         self.state = State()
         self.reasoning_effort: ReasoningEffort = "low"
         self.model = "gpt-6.1-terra"
@@ -74,14 +74,12 @@ class cfpb_Agent():
 
     def chatbot_node(self, state: State) -> dict:
         llm_result = self.llm_with_tools.invoke(state["messages"])
-        calls = getattr(llm_result, "tool_calls", None) or []
-        tool_call_count = len(calls)
-        return {"messages": [llm_result], "tool_call_count": state["tool_call_count"] + tool_call_count}
+        # +1 per LLM call, whatever it returned; never rolled back anywhere
+        return {"messages": [llm_result], "llm_call_count": state["llm_call_count"] + 1}
     
 
     def reject_mixed_node(self, state: State) -> dict:
         calls = state["messages"][-1].tool_calls
-        pending_sql = len(calls)
         warning = (
             "Do not call sql_select_tool and structured_output_tool in the same turn. "
             "Run the SQL calls first. Call structured_output_tool only after those results are back."
@@ -90,8 +88,7 @@ class cfpb_Agent():
             "messages": [
                 ToolMessage(content=warning, tool_call_id=c["id"], name=c["name"], status="error")
                 for c in calls
-            ],
-            "tool_call_count": state["tool_call_count"] - pending_sql, # subtract the tool count for rejected tool calls
+            ]
         }
     
 
@@ -105,27 +102,27 @@ class cfpb_Agent():
     
 
     def force_stop_node(self, state: State) -> dict:
-        return {"run_error": f"max_iterations reached or will reach ({self.tool_call_cap})", "AgentOutput": None}
+        return {"run_error": f"max_iterations reached ({self.llm_call_cap})", "AgentOutput": None}
     
 
     def route_after_chatbot(self, state: State) -> str:
         calls = getattr(state["messages"][-1], "tool_calls", None) or []
         names = {c["name"] for c in calls}
-        pending_sql = len(calls)
-        already_requested = state["tool_call_count"] - pending_sql
 
-        if "structured_output_tool" in names and "sql_select_tool" in names:
-            return "reject"
-        if "structured_output_tool" in names:
-            return "finish"
-        if already_requested >= self.tool_call_cap or state["tool_call_count"] > self.tool_call_cap:
+        if names == {"structured_output_tool"}:
+            return "finish"        # before the cap: a submit on the last allowed call is accepted
+        if state["llm_call_count"] >= self.llm_call_cap:
             return "force_stop"
-        return "tools"
+        if "structured_output_tool" in names:
+            return "reject"        # submit mixed with other tools
+        if calls:
+            return "tools"
+        return "chatbot"           # no tool call (plain text / invalid_tool_calls); counted, so the cap stops it
     
 
     def route_after_finish(self, state: State) -> str:
         if isinstance(state["messages"][-1], ToolMessage):
-            if state["tool_call_count"] >= self.tool_call_cap:
+            if state["llm_call_count"] >= self.llm_call_cap:
                 return "force_stop"
             return "retry"
         return "end"
@@ -143,7 +140,7 @@ class cfpb_Agent():
         builder.add_conditional_edges(
             "chatbot",
             self.route_after_chatbot,
-            {"tools": "tools", "finish": "finish", "reject": "reject", "force_stop": "force_stop"},
+            {"tools": "tools", "finish": "finish", "reject": "reject", "force_stop": "force_stop", "chatbot": "chatbot"},
         )
         builder.add_conditional_edges(
             "finish",
@@ -163,7 +160,7 @@ class cfpb_Agent():
     def invoke(self, *, question: str, qid=None, trace_path=None) -> str:
         result = self.graph.invoke(
             {"messages": [HumanMessage(content=question)],
-             "tool_call_count": 0,
+             "llm_call_count": 0,
              "run_error": None},
             config={"metadata": {"qid": qid if qid else "default"}},
         )
