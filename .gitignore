@@ -29,3 +29,4 @@ stores/*
 
 # --- runs: only key runs (baseline / ablations / blind test) are committed ---
 runs/scratch/
+runs/adhoc/
