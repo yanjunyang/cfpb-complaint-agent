@@ -25,7 +25,7 @@ import pydantic
 load_dotenv()
 
 # Set database connection
-ROOT = Path.cwd().parent if Path.cwd().name == "notebooks" else Path.cwd()
+ROOT = Path(__file__).resolve().parents[3]
 STORE = ROOT / "stores" / "complaints.duckdb"
 
 # Build SQL tool
