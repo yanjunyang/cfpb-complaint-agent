@@ -62,11 +62,11 @@ class State(TypedDict):
 
 
 class cfpb_agent_trace_recorder():
-    def __init__(self, model: str, reasoning_effort: ReasoningEffort, eval_mode: bool = False):
+    def __init__(self, reasoning_effort: ReasoningEffort, eval_mode: bool = False):
         self.run_id: str | None = None
         self._qid: str | None = None
         self.eval_mode: bool = eval_mode
-        self.model: str = model
+        self.model: str | None = None
         self.reasoning_effort: ReasoningEffort = reasoning_effort
         self.steps: list[Step] = []
         self.final_output: FinalOutput | None = None
@@ -85,6 +85,8 @@ class cfpb_agent_trace_recorder():
         self._qid = qid
     
     def add_llm_step(self, llm_result: BaseMessage, latency_ms: int):
+        if self.model is None:
+            self.model = llm_result.response_metadata.get("model_name")
         usage = llm_result.usage_metadata or {}
         input_tokens = usage.get("input_tokens", 0)
         output_tokens = usage.get("output_tokens", 0)
@@ -225,8 +227,7 @@ class cfpb_Agent():
 
 
     def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False) -> dict[str, Any]:
-        recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval_mode)
-        recorder.set_run_id(stamp)
+        recorder = cfpb_agent_trace_recorder(self.reasoning_effort, eval_mode)
         config = {"metadata": {"run_id": recorder.run_id, "qid": qid}, "configurable": {"recorder": recorder}}
         if qid:
             recorder.set_qid(qid)
@@ -246,6 +247,7 @@ class cfpb_Agent():
         except Exception as e:
             recorder.add_run_error(f"{type(e).__name__}: {e}")
         finally:
+            recorder.set_run_id(stamp)
             record = recorder.return_record()
 
             if recorder.qid is not None:    
