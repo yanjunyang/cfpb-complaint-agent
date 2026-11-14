@@ -62,10 +62,10 @@ class State(TypedDict):
 
 
 class cfpb_agent_trace_recorder():
-    def __init__(self, model: str, reasoning_effort: ReasoningEffort, eval: bool = False):
+    def __init__(self, model: str, reasoning_effort: ReasoningEffort, eval_mode: bool = False):
         self.run_id: str | None = None
         self._qid: str | None = None
-        self.eval: bool = eval
+        self.eval_mode: bool = eval_mode
         self.model: str = model
         self.reasoning_effort: ReasoningEffort = reasoning_effort
         self.steps: list[Step] = []
@@ -115,7 +115,7 @@ class cfpb_agent_trace_recorder():
         }
 
     def write_trace(self,record):
-        trace_dir = ROOT / "runs" / self.run_id if self.eval else ROOT / "runs" / "adhoc"
+        trace_dir = ROOT / "runs" / self.run_id if self.eval_mode else ROOT / "runs" / "adhoc"
         trace_dir.mkdir(parents=True, exist_ok=True)
         with open(trace_dir / "trace.jsonl", "a") as f:
             f.write(json.dumps(record) + "\n")
@@ -224,8 +224,8 @@ class cfpb_Agent():
         display(Image(self.graph.get_graph().draw_mermaid_png()))
 
 
-    def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval:bool=False) -> str:
-        recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval)
+    def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False) -> dict[str, Any]:
+        recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval_mode)
         recorder.set_run_id(stamp)
         config = {"metadata": {"run_id": recorder.run_id, "qid": qid}, "configurable": {"recorder": recorder}}
         if qid:
@@ -254,10 +254,7 @@ class cfpb_Agent():
                 except pydantic.ValidationError as e:
                     record["run_error"] = (record["run_error"] or "") + f"\n[trace schema] {e}"
             recorder.write_trace(record)
-        if record["run_error"]:
-            return record["run_error"]
-        else:
-            return record["final_output"]
+        return record
 
 
 if __name__ == "__main__":
