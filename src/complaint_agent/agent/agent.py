@@ -63,7 +63,6 @@ class cfpb_Agent():
         self.tools = [build_sql_tool(self.con)]
         self.output_tool = build_structured_output_tool()
         self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
-        self.state = State()
         self.reasoning_effort: ReasoningEffort = "low"
         self.model = "gpt-6.1-terra"
         self.llm = ChatOpenAI(model=self.model, reasoning_effort=self.reasoning_effort)
@@ -169,6 +168,6 @@ class cfpb_Agent():
 if __name__ == "__main__":
     agent = cfpb_Agent()
     question_1 = "In April 2026, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
-    question_2 = "In April 2029, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
-    result = agent.invoke(question=question_1, qid="sql_call_test")
+    question_2 = "Among credit card complaints received in March 2025 from California under the issue 'Trouble using your card', did any consumer say their card was locked while travelling abroad?"
+    result = agent.invoke(question=question_2, qid="sql_call_test")
     print(result)
