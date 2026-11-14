@@ -9,7 +9,7 @@ from langchain_core.messages import HumanMessage, ToolMessage, BaseMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 
-from langchain_core.tools import BaseTool, InjectedToolArg, tool
+from langchain_core.tools import BaseTool, StructuredTool, InjectedToolArg, tool
 from langchain_core.runnables import RunnableConfig
 from complaint_agent.tools.sql_tool import run_sql, open_readonly, format_for_llm
 from complaint_agent.tools.sql_description import build_sql_tool_description
@@ -44,14 +44,19 @@ def build_sql_tool(con) -> BaseTool:
 
 
 def build_structured_output_tool() -> BaseTool:
-    @tool(
-        "structured_output_tool",
-        description="Final step: return the structured agent result. This tool cannot be used with other tools simultaneously",
-    )
-    def structured_output_tool(ai_message: FinalOutput) -> FinalOutput:
-        return ai_message
+    def _submit(**kwargs) -> str:
+        # Never executed: finish_node reads the tool-call args directly.
+        raise RuntimeError("structured_output_tool is handled by finish_node, not executed")
 
-    return structured_output_tool
+    return StructuredTool.from_function(
+        func=_submit,
+        name="structured_output_tool",
+        description=(
+            "Final step: submit the structured answer. Ends the run. "
+            "Call it alone, never in the same turn as another tool."
+        ),
+        args_schema=FinalOutput,
+    )
 
 # Define agent state
 class State(TypedDict):
