@@ -67,18 +67,23 @@ class State(TypedDict):
 
 
 class cfpb_agent_trace_recorder():
-    def __init__(self, reasoning_effort: ReasoningEffort, eval_mode: bool = False):
+    def __init__(self, requested_model: str, reasoning_effort: ReasoningEffort, eval_mode: bool = False):
         self.run_id: str | None = None
         self._qid: str | None = None
         self.eval_mode: bool = eval_mode
-        self.model: str | None = None
+        # Requested name is the eval config (run_id). `model` is what the provider
+        # actually returned, and falls back to the request so a crashed run still
+        # writes a string (TraceRecord.model is required).
+        self.requested_model: str = requested_model
+        self.model: str = requested_model
+        self._model_from_response: bool = False
         self.reasoning_effort: ReasoningEffort = reasoning_effort
         self.steps: list[Step] = []
         self.final_output: FinalOutput | None = None
         self.run_error: str | None = None
     
     def set_run_id(self, stamp:str):
-        model_slug = self.model.replace(" ", "-")
+        model_slug = self.requested_model.replace(" ", "-")
         reasoning_effort_slug = self.reasoning_effort.replace(" ", "-")
         self.run_id = f"{stamp}-{model_slug}-{reasoning_effort_slug}"
     
@@ -90,8 +95,12 @@ class cfpb_agent_trace_recorder():
         self._qid = qid
     
     def add_llm_step(self, llm_result: BaseMessage, latency_ms: int):
-        if self.model is None:
-            self.model = llm_result.response_metadata.get("model_name")
+        # First response name wins. Missing metadata keeps the requested-model fallback.
+        if not self._model_from_response:
+            response_model = (llm_result.response_metadata or {}).get("model_name")
+            if response_model:
+                self.model = response_model
+                self._model_from_response = True
         usage = llm_result.usage_metadata or {}
         input_tokens = usage.get("input_tokens", 0)
         output_tokens = usage.get("output_tokens", 0)
@@ -245,7 +254,8 @@ class cfpb_Agent():
 
 
     def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False, chat_hist: list[dict] | None = None) -> dict[str, Any]:
-        recorder = cfpb_agent_trace_recorder(self.reasoning_effort, eval_mode)
+        recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval_mode)
+        recorder.set_run_id(stamp)
         config = {"metadata": {"run_id": recorder.run_id, "qid": qid}, "configurable": {"recorder": recorder}}
         if qid:
             recorder.set_qid(qid)
@@ -267,7 +277,6 @@ class cfpb_Agent():
         except Exception as e:
             recorder.add_run_error(f"{type(e).__name__}: {e}")
         finally:
-            recorder.set_run_id(stamp)
             record = recorder.return_record()
 
             if recorder.qid is not None:    
