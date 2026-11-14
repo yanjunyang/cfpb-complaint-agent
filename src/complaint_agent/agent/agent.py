@@ -5,7 +5,7 @@ import time
 import json
 from dotenv import load_dotenv
 from langgraph.graph.message import add_messages
-from langchain_core.messages import HumanMessage, ToolMessage, BaseMessage
+from langchain_core.messages import HumanMessage, AIMessage, ToolMessage, BaseMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 
@@ -231,15 +231,30 @@ class cfpb_Agent():
         display(Image(self.graph.get_graph().draw_mermaid_png()))
 
 
-    def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False) -> dict[str, Any]:
+    def _history_messages(self, chat_hist: list[dict] | None) -> list[BaseMessage]:
+        messages: list[BaseMessage] = []
+        for turn in chat_hist or []:
+            content = turn["content"]
+            if turn["role"] == "user":
+                messages.append(HumanMessage(content=content))
+            elif turn["role"] == "assistant":
+                messages.append(AIMessage(content=content))
+            else:
+                raise ValueError(f"unknown chat_hist role: {turn['role']}")
+        return messages
+
+
+    def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False, chat_hist: list[dict] | None = None) -> dict[str, Any]:
         recorder = cfpb_agent_trace_recorder(self.reasoning_effort, eval_mode)
         config = {"metadata": {"run_id": recorder.run_id, "qid": qid}, "configurable": {"recorder": recorder}}
         if qid:
             recorder.set_qid(qid)
         
         try:
+            messages = self._history_messages(chat_hist)
+            messages.append(HumanMessage(content=question))
             result = self.graph.invoke(
-                {"messages": [HumanMessage(content=question)],
+                {"messages": messages,
                  "llm_call_count": 0,
                  "run_error": None},
                 config=config,
