@@ -1,7 +1,8 @@
-from typing import Annotated
+from typing import Annotated, Any
 from typing_extensions import TypedDict
 from datetime import datetime
 import time
+import json
 from dotenv import load_dotenv
 from langgraph.graph.message import add_messages
 from langchain_core.messages import HumanMessage, ToolMessage, BaseMessage
@@ -12,7 +13,7 @@ from langchain_core.tools import BaseTool, InjectedToolArg, tool
 from langchain_core.runnables import RunnableConfig
 from complaint_agent.tools.sql_tool import run_sql, open_readonly, format_for_llm
 from complaint_agent.tools.sql_description import build_sql_tool_description
-from langgraph.prebuilt import ToolNode, tools_condition
+from langgraph.prebuilt import ToolNode
 
 from pathlib import Path
 from complaint_agent.eval.trace_schema import FinalOutput, ReasoningEffort, SqlStep, LlmStep, TraceRecord, Step
@@ -71,12 +72,10 @@ class cfpb_agent_trace_recorder():
         self.final_output: FinalOutput | None = None
         self.run_error: str | None = None
     
-    def set_run_id(self):
-        stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    def set_run_id(self, stamp:str):
         model_slug = self.model.replace(" ", "-")
         reasoning_effort_slug = self.reasoning_effort.replace(" ", "-")
         self.run_id = f"{stamp}-{model_slug}-{reasoning_effort_slug}"
-        return self.run_id
     
     @property
     def qid(self) -> str | None:
@@ -104,27 +103,22 @@ class cfpb_agent_trace_recorder():
     def add_run_error(self, run_error: str):
         self.run_error = run_error
     
-    def return_trace(self) -> TraceRecord:
-        return TraceRecord(
-            run_id=self.run_id,
-            qid=self.qid,
-            model=self.model,
-            reasoning_effort=self.reasoning_effort,
-            final_output=self.final_output,
-            run_error=self.run_error,
-            steps=self.steps,
-        )
+    def return_record(self) -> dict[str, Any]:
+        return {
+            "run_id": self.run_id,
+            "qid": self.qid,
+            "model": self.model,
+            "reasoning_effort": self.reasoning_effort,
+            "final_output": self.final_output.model_dump(mode="json") if self.final_output else None,
+            "run_error": self.run_error,
+            "steps": [step.model_dump(mode="json") for step in self.steps],
+        }
 
-    def write_trace(self):
-        self.run_id = self.set_run_id()
+    def write_trace(self,record):
         trace_dir = ROOT / "runs" / self.run_id if self.eval else ROOT / "runs" / "adhoc"
         trace_dir.mkdir(parents=True, exist_ok=True)
-        with open(trace_dir / "trace.jsonl", "w") as f:
-            for step in self.steps:
-                f.write(step.model_dump_json() + " ")
-    
-    def clean_steps(self): # Do I really need this? as we won't use this rec again
-        self.steps = []
+        with open(trace_dir / "trace.jsonl", "a") as f:
+            f.write(json.dumps(record) + "\n")
 
 
 class cfpb_Agent():
@@ -230,9 +224,10 @@ class cfpb_Agent():
         display(Image(self.graph.get_graph().draw_mermaid_png()))
 
 
-    def invoke(self, *, question: str, qid:str|None=None) -> str:
-        recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort)
-        config = {"configurable": {"recorder": recorder}}
+    def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval:bool=False) -> str:
+        recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval)
+        recorder.set_run_id(stamp)
+        config = {"metadata": {"run_id": recorder.run_id, "qid": qid}, "configurable": {"recorder": recorder}}
         if qid:
             recorder.set_qid(qid)
         
@@ -249,17 +244,26 @@ class cfpb_Agent():
             if result["run_error"]:
                 recorder.add_run_error(result["run_error"])
         except Exception as e:
-            recorder.add_run_error(str(e))
+            recorder.add_run_error(f"{type(e).__name__}: {e}")
         finally:
-            if recorder.qid is not None:
-                record = recorder.return_trace()
-                TraceRecord.model_validate(record) # what if validation error?
-            recorder.write_trace()
+            record = recorder.return_record()
+
+            if recorder.qid is not None:    
+                try:
+                    TraceRecord.model_validate(record)
+                except pydantic.ValidationError as e:
+                    record["run_error"] = (record["run_error"] or "") + f"\n[trace schema] {e}"
+            recorder.write_trace(record)
+        if record["run_error"]:
+            return record["run_error"]
+        else:
+            return record["final_output"]
 
 
 if __name__ == "__main__":
     agent = cfpb_Agent()
     question_1 = "In April 2026, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
     question_2 = "Among credit card complaints received in March 2025 from California under the issue 'Trouble using your card', did any consumer say their card was locked while travelling abroad?"
-    result = agent.invoke(question=question_1)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M")
+    result = agent.invoke(question=question_1, stamp=stamp)
     print(result)
