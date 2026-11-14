@@ -67,8 +67,7 @@ class cfpb_Agent():
         self.reasoning_effort: ReasoningEffort = "low"
         self.model = "gpt-6.1-terra"
         self.llm = ChatOpenAI(model=self.model, reasoning_effort=self.reasoning_effort)
-        self.llm_with_tools = self.llm_with_tools = self.llm.bind_tools([*self.tools, self.output_tool],tool_choice="required",)
-        self.llm_with_tools_and_output = self.llm_with_tools.with_structured_output(FinalOutput, include_raw=True)
+        self.llm_with_tools = self.llm.bind_tools([*self.tools, self.output_tool],tool_choice="required",)
         self.graph = self.build_graph()
     
 
