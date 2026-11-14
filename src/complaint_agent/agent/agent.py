@@ -1,18 +1,21 @@
 from typing import Annotated
 from typing_extensions import TypedDict
+from datetime import datetime
+import time
 from dotenv import load_dotenv
 from langgraph.graph.message import add_messages
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import HumanMessage, ToolMessage, BaseMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 
-from langchain_core.tools import BaseTool, tool
+from langchain_core.tools import BaseTool, InjectedToolArg, tool
+from langchain_core.runnables import RunnableConfig
 from complaint_agent.tools.sql_tool import run_sql, open_readonly, format_for_llm
 from complaint_agent.tools.sql_description import build_sql_tool_description
 from langgraph.prebuilt import ToolNode, tools_condition
 
 from pathlib import Path
-from complaint_agent.eval.trace_schema import FinalOutput, ReasoningEffort, SqlStep
+from complaint_agent.eval.trace_schema import FinalOutput, ReasoningEffort, SqlStep, LlmStep, TraceRecord, Step
 
 from IPython.display import Image, display
 
@@ -29,10 +32,11 @@ def build_sql_tool(con) -> BaseTool:
     description = build_sql_tool_description(con=con, max_rows=100)
 
     @tool("sql_select_tool", description=description)
-    def sql_select_tool(query: str) -> str:
+    def sql_select_tool(query: str, config: Annotated[RunnableConfig, InjectedToolArg],) -> str:
         """Run one SELECT against the complaints table."""
         sql_result = run_sql(con, query)
         sql_step = sql_result.to_step(query)
+        config["configurable"]["recorder"].add_sql_step(sql_step)
         return format_for_llm(sql_result)
 
     return sql_select_tool
@@ -56,6 +60,54 @@ class State(TypedDict):
     run_error: str | None
 
 
+class cfpb_agent_trace_recorder():
+    def __init__(self, model: str, reasoning_effort: ReasoningEffort, eval: bool = False):
+        self.run_id: str | None = None
+        self.qid: str | None = None
+        self.eval: bool = eval
+        self.model: str = model
+        self.reasoning_effort: ReasoningEffort = reasoning_effort
+        self.steps: list[Step] = []
+        self.final_output: FinalOutput | None = None
+        self.run_error: str | None = None
+    
+    def set_run_id(self):
+        stamp = datetime.now().strftime("%Y%m%d-%H%M")
+        model_slug = self.model.replace(" ", "-")
+        reasoning_effort_slug = self.reasoning_effort.replace(" ", "-")
+        self.run_id = f"{stamp}-{model_slug}-{reasoning_effort_slug}"
+        return self.run_id
+    
+    def add_llm_step(self, llm_result: BaseMessage, latency_ms: int):
+        usage = llm_result.usage_metadata or {}
+        input_tokens = usage.get("input_tokens", 0)
+        output_tokens = usage.get("output_tokens", 0)
+        self.steps.append(LlmStep(kind="llm",
+            latency_ms=latency_ms,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+        ))
+    
+    def add_sql_step(self, sql_step: SqlStep):
+        self.steps.append(sql_step)
+
+    def write_trace(self):
+        PATH = ROOT / "runs" if self.eval else ROOT / "runs" /"adhoc"
+        if self.eval:
+            PATH.mkdir(parents=True, exist_ok=True)
+            with open(PATH / self.set_run_id() / "trace.jsonl", "w") as f:
+                for step in self.steps:
+                    f.write(step.model_dump_json() + " ")
+        else:
+            PATH.mkdir(parents=True, exist_ok=True)
+            with open(PATH / "adhoc" / "trace.jsonl", "w") as f:
+                for step in self.steps:
+                    f.write(step.model_dump_json() + " ")
+    
+    def clean_steps(self): # Do I really need this? as we won't use this rec again
+        self.steps = []
+
+
 class cfpb_Agent():
     def __init__(self):
         self.store = STORE
@@ -70,8 +122,12 @@ class cfpb_Agent():
         self.graph = self.build_graph()
     
 
-    def chatbot_node(self, state: State) -> dict:
+    def chatbot_node(self, state: State, config: RunnableConfig) -> dict:
+        start = time.monotonic()
         llm_result = self.llm_with_tools.invoke(state["messages"])
+        latency_ms = int((time.monotonic() - start) * 1000)
+
+        config["configurable"]["recorder"].add_llm_step(llm_result, latency_ms)
         # +1 per LLM call, whatever it returned; never rolled back anywhere
         return {"messages": [llm_result], "llm_call_count": state["llm_call_count"] + 1}
     
@@ -160,7 +216,9 @@ class cfpb_Agent():
             {"messages": [HumanMessage(content=question)],
              "llm_call_count": 0,
              "run_error": None},
-            config={"metadata": {"qid": qid if qid else "default"}},
+            config={"metadata": {"qid": qid if qid else "default"},
+                    "configurable": {"recorder": cfpb_agent_trace_recorder(self.model, self.reasoning_effort)}
+                    },
         )
         return result["AgentOutput"]
 
@@ -169,5 +227,5 @@ if __name__ == "__main__":
     agent = cfpb_Agent()
     question_1 = "In April 2026, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
     question_2 = "Among credit card complaints received in March 2025 from California under the issue 'Trouble using your card', did any consumer say their card was locked while travelling abroad?"
-    result = agent.invoke(question=question_2, qid="sql_call_test")
+    result = agent.invoke(question=question_1, qid="sql_call_test")
     print(result)
