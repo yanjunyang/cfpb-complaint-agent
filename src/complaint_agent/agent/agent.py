@@ -63,7 +63,7 @@ class cfpb_Agent():
         self.tools = [build_sql_tool(self.con)]
         self.output_tool = build_structured_output_tool()
         self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
-        self.reasoning_effort: ReasoningEffort = "low"
+        self.reasoning_effort: ReasoningEffort = "low"  # Use Reasoning Effort to do the type checking
         self.model = "gpt-6.1-terra"
         self.llm = ChatOpenAI(model=self.model, reasoning_effort=self.reasoning_effort)
         self.llm_with_tools = self.llm.bind_tools([*self.tools, self.output_tool],tool_choice="required",)
