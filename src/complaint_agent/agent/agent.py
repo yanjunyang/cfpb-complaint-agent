@@ -169,7 +169,7 @@ class cfpb_Agent():
     def finish_node(self, state: State) -> dict:
         call = next(c for c in state["messages"][-1].tool_calls if c["name"] == "structured_output_tool")
         try:
-            return {"AgentOutput": FinalOutput.model_validate(call["args"]["ai_message"])}
+            return {"AgentOutput": FinalOutput.model_validate(call["args"])}
         except pydantic.ValidationError as e:
             warning = f"The structured output tool returned an invalid response. Please try again. Error: {e}"
             return {"messages": [ToolMessage(content=warning, tool_call_id=call["id"], name=call["name"], status="error")]}
