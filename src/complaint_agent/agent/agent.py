@@ -163,11 +163,17 @@ class cfpb_Agent():
         model: str | None = None,
         llm: BaseChatModel | None = None,
         reasoning_effort: str | None = None,
+        con: duckdb.DuckDBPyConnection | None = None,
+        sql_description: str | None = None,
     ):
         self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
         self._model_arg = model
         self._llm_arg = llm
         self._reasoning_effort_arg = reasoning_effort
+        self.con = con if con is not None else open_readonly(STORE)
+        self.build_tools(sql_description)
+        self.resolve_llm()
+        self.graph = self.build_graph()
 
 
     def build_tools(self, sql_description: str | None = None) -> None:
@@ -302,14 +308,8 @@ class cfpb_Agent():
         qid: str | None = None,
         eval_mode: bool = False,
         chat_hist: list[dict] | None = None,
-        con: duckdb.DuckDBPyConnection | None = None,
-        sql_description: str | None = None,
         trace_path: Path | None = None,
     ) -> dict[str, Any]:
-        self.con = con if con is not None else open_readonly(STORE)
-        self.build_tools(sql_description)
-        self.resolve_llm()
-        self.graph = self.build_graph()
         recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval_mode)
         recorder.set_run_id(stamp)
         config = {"metadata": {"run_id": recorder.run_id, "qid": qid}, "configurable": {"recorder": recorder}}
