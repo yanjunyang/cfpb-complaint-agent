@@ -5,6 +5,7 @@ import time
 import json
 from dotenv import load_dotenv
 from langgraph.graph.message import add_messages
+from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import HumanMessage, AIMessage, ToolMessage, BaseMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
@@ -67,7 +68,7 @@ class State(TypedDict):
 
 
 class cfpb_agent_trace_recorder():
-    def __init__(self, requested_model: str, reasoning_effort: ReasoningEffort, eval_mode: bool = False):
+    def __init__(self, requested_model: str, reasoning_effort: str, eval_mode: bool = False):
         self.run_id: str | None = None
         self._qid: str | None = None
         self.eval_mode: bool = eval_mode
@@ -77,7 +78,7 @@ class cfpb_agent_trace_recorder():
         self.requested_model: str = requested_model
         self.model: str = requested_model
         self._model_from_response: bool = False
-        self.reasoning_effort: ReasoningEffort = reasoning_effort
+        self.reasoning_effort: str = reasoning_effort
         self.steps: list[Step] = []
         self.final_output: FinalOutput | None = None
         self.run_error: str | None = None
@@ -137,18 +138,49 @@ class cfpb_agent_trace_recorder():
             f.write(json.dumps(record) + "\n")
 
 
+_DEFAULT_MODEL = "gpt-6.1-terra"
+_DEFAULT_REASONING_EFFORT: ReasoningEffort = "low"
+
+
+def _label(obj: Any, *names: str) -> str:
+    for name in names:
+        value = getattr(obj, name, None)
+        if isinstance(value, str) and value.strip():
+            return value
+    return "unknown"
+
+
 class cfpb_Agent():
-    def __init__(self):
+    def __init__(
+        self,
+        model: str | None = None,
+        llm: BaseChatModel | None = None,
+        reasoning_effort: str | None = None,
+    ):
         self.store = STORE
         self.con = open_readonly(self.store)
         self.tools = [build_sql_tool(self.con)]
         self.output_tool = build_structured_output_tool()
         self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
-        self.reasoning_effort: ReasoningEffort = "low"  # Use Reasoning Effort to do the type checking
-        self.model = "gpt-6.1-terra"
-        self.llm = ChatOpenAI(model=self.model, reasoning_effort=self.reasoning_effort)
-        self.llm_with_tools = self.llm.bind_tools([*self.tools, self.output_tool],tool_choice="required",)
-        self.graph = self.build_graph()
+        self._model_arg = model
+        self._llm_arg = llm
+        self._reasoning_effort_arg = reasoning_effort
+
+
+    def resolve_llm(self) -> None:
+        """Use the supplied chat model, or build ChatOpenAI from model and effort."""
+        if self._llm_arg is not None:
+            self.llm = self._llm_arg
+            self.model = self._model_arg or _label(self.llm, "model_name", "model")
+            self.reasoning_effort = self._reasoning_effort_arg or _label(self.llm, "reasoning_effort")
+        else:
+            self.model = self._model_arg or _DEFAULT_MODEL
+            self.reasoning_effort = self._reasoning_effort_arg or _DEFAULT_REASONING_EFFORT
+            self.llm = ChatOpenAI(model=self.model, reasoning_effort=self.reasoning_effort)
+        self.llm_with_tools = self.llm.bind_tools(
+            [*self.tools, self.output_tool], tool_choice="required",
+        )
+
     
 
     def chatbot_node(self, state: State, config: RunnableConfig) -> dict:
@@ -254,6 +286,8 @@ class cfpb_Agent():
 
 
     def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False, chat_hist: list[dict] | None = None) -> dict[str, Any]:
+        self.resolve_llm()
+        self.graph = self.build_graph()
         recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval_mode)
         recorder.set_run_id(stamp)
         config = {"metadata": {"run_id": recorder.run_id, "qid": qid}, "configurable": {"recorder": recorder}}
