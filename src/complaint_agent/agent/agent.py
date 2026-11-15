@@ -30,8 +30,12 @@ ROOT = Path(__file__).resolve().parents[3]
 STORE = ROOT / "stores" / "complaints.duckdb"
 
 # Build SQL tool
-def build_sql_tool(con) -> BaseTool:
-    description = build_sql_tool_description(con=con, max_rows=100)
+def build_sql_tool(con, sql_description: str | None = None) -> BaseTool:
+    if sql_description is None:
+        description = build_sql_tool_description(con=con, max_rows=100) 
+    else: # Fake description for testing
+        description = sql_description
+
 
     @tool("sql_select_tool", description=description)
     def sql_select_tool(query: str, config: Annotated[RunnableConfig, InjectedToolArg],) -> str:
@@ -159,12 +163,16 @@ class cfpb_Agent():
     ):
         self.store = STORE
         self.con = open_readonly(self.store)
-        self.tools = [build_sql_tool(self.con)]
-        self.output_tool = build_structured_output_tool()
         self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
         self._model_arg = model
         self._llm_arg = llm
         self._reasoning_effort_arg = reasoning_effort
+
+
+    def build_tools(self, sql_description: str | None = None) -> None:
+        """Build the SQL tool, using sql_description when a fake one is supplied."""
+        self.tools = [build_sql_tool(self.con, sql_description)]
+        self.output_tool = build_structured_output_tool()
 
 
     def resolve_llm(self) -> None:
@@ -285,7 +293,8 @@ class cfpb_Agent():
         return messages
 
 
-    def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False, chat_hist: list[dict] | None = None) -> dict[str, Any]:
+    def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False, chat_hist: list[dict] | None = None, sql_description: str | None = None) -> dict[str, Any]:
+        self.build_tools(sql_description)
         self.resolve_llm()
         self.graph = self.build_graph()
         recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval_mode)
