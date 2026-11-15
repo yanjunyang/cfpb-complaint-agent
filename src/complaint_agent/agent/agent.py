@@ -3,6 +3,7 @@ from typing_extensions import TypedDict
 from datetime import datetime
 import time
 import json
+import duckdb
 from dotenv import load_dotenv
 from langgraph.graph.message import add_messages
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -135,8 +136,10 @@ class cfpb_agent_trace_recorder():
             "steps": [step.model_dump(mode="json") for step in self.steps],
         }
 
-    def write_trace(self,record):
-        trace_dir = ROOT / "runs" / self.run_id if self.eval_mode else ROOT / "runs" / "adhoc"
+    def write_trace(self, record, trace_path: Path | None = None):
+        trace_dir = Path(trace_path) if trace_path is not None else (
+            ROOT / "runs" / self.run_id if self.eval_mode else ROOT / "runs" / "adhoc"
+        )
         trace_dir.mkdir(parents=True, exist_ok=True)
         with open(trace_dir / "trace.jsonl", "a") as f:
             f.write(json.dumps(record) + "\n")
@@ -161,8 +164,6 @@ class cfpb_Agent():
         llm: BaseChatModel | None = None,
         reasoning_effort: str | None = None,
     ):
-        self.store = STORE
-        self.con = open_readonly(self.store)
         self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
         self._model_arg = model
         self._llm_arg = llm
@@ -293,7 +294,19 @@ class cfpb_Agent():
         return messages
 
 
-    def invoke(self, *, question: str, stamp: str, qid:str|None=None, eval_mode:bool=False, chat_hist: list[dict] | None = None, sql_description: str | None = None) -> dict[str, Any]:
+    def invoke(
+        self,
+        *,
+        question: str,
+        stamp: str,
+        qid: str | None = None,
+        eval_mode: bool = False,
+        chat_hist: list[dict] | None = None,
+        con: duckdb.DuckDBPyConnection | None = None,
+        sql_description: str | None = None,
+        trace_path: Path | None = None,
+    ) -> dict[str, Any]:
+        self.con = con if con is not None else open_readonly(STORE)
         self.build_tools(sql_description)
         self.resolve_llm()
         self.graph = self.build_graph()
@@ -327,7 +340,7 @@ class cfpb_Agent():
                     TraceRecord.model_validate(record)
                 except pydantic.ValidationError as e:
                     record["run_error"] = (record["run_error"] or "") + f"\n[trace schema] {e}"
-            recorder.write_trace(record)
+            recorder.write_trace(record, trace_path)
         return record
 
 
