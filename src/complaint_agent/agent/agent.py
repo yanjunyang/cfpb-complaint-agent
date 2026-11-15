@@ -73,7 +73,7 @@ class State(TypedDict):
 
 
 class cfpb_agent_trace_recorder():
-    def __init__(self, requested_model: str, reasoning_effort: str, eval_mode: bool = False):
+    def __init__(self, requested_model: str, reasoning_effort: ReasoningEffort | None, eval_mode: bool = False):
         self.run_id: str | None = None
         self._qid: str | None = None
         self.eval_mode: bool = eval_mode
@@ -83,14 +83,14 @@ class cfpb_agent_trace_recorder():
         self.requested_model: str = requested_model
         self.model: str = requested_model
         self._model_from_response: bool = False
-        self.reasoning_effort: str = reasoning_effort
+        self.reasoning_effort: ReasoningEffort | None = reasoning_effort
         self.steps: list[Step] = []
         self.final_output: FinalOutput | None = None
         self.run_error: str | None = None
     
     def set_run_id(self, stamp:str):
         model_slug = self.requested_model.replace(" ", "-")
-        reasoning_effort_slug = self.reasoning_effort.replace(" ", "-")
+        reasoning_effort_slug = (self.reasoning_effort or "default").replace(" ", "-")
         self.run_id = f"{stamp}-{model_slug}-{reasoning_effort_slug}"
     
     @property
@@ -149,12 +149,12 @@ _DEFAULT_MODEL = "gpt-6.1-terra"
 _DEFAULT_REASONING_EFFORT: ReasoningEffort = "low"
 
 
-def _label(obj: Any, *names: str) -> str:
+def _label(obj: Any, *names: str, default: str | None = "unknown") -> str | None:
     for name in names:
         value = getattr(obj, name, None)
         if isinstance(value, str) and value.strip():
             return value
-    return "unknown"
+    return default
 
 
 class cfpb_Agent():
@@ -187,7 +187,10 @@ class cfpb_Agent():
         if self._llm_arg is not None:
             self.llm = self._llm_arg
             self.model = self._model_arg or _label(self.llm, "model_name", "model")
-            self.reasoning_effort = self._reasoning_effort_arg or _label(self.llm, "reasoning_effort")
+            # Missing effort is the provider default: null, not "unknown" (schema rejects that).
+            self.reasoning_effort = self._reasoning_effort_arg or _label(
+                self.llm, "reasoning_effort", default=None,
+            )
         else:
             self.model = self._model_arg or _DEFAULT_MODEL
             self.reasoning_effort = self._reasoning_effort_arg or _DEFAULT_REASONING_EFFORT
