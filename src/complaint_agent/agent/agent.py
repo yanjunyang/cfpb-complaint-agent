@@ -224,7 +224,7 @@ class cfpb_Agent():
         calls = getattr(state["messages"][-1], "tool_calls", None) or []
         names = {c["name"] for c in calls}
 
-        if names == {"structured_output_tool"}:
+        if names == {"structured_output_tool"} and len(calls) == 1:
             return "finish"        # before the cap: a submit on the last allowed call is accepted
         if state["llm_call_count"] >= self.llm_call_cap:
             return "force_stop"
