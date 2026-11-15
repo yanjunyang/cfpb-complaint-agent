@@ -187,7 +187,6 @@ class cfpb_Agent():
         if self._llm_arg is not None:
             self.llm = self._llm_arg
             self.model = self._model_arg or _label(self.llm, "model_name", "model")
-            # Missing effort is the provider default: null, not "unknown" (schema rejects that).
             self.reasoning_effort = self._reasoning_effort_arg or _label(
                 self.llm, "reasoning_effort", default=None,
             )
