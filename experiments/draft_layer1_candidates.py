@@ -248,10 +248,14 @@ stat("C-018", "In 2025, how many checking or savings account complaints had a su
      cnt(f"{CS} AND sub_issue IN ('Deposits and withdrawals', 'Deposits or withdrawals') AND {Y25}"),
      [("counts only 'Deposits and withdrawals'", cnt(f"{CS} AND sub_issue = 'Deposits and withdrawals' AND {Y25}")),
       ("counts only 'Deposits or withdrawals'", cnt(f"{CS} AND sub_issue = 'Deposits or withdrawals' AND {Y25}")),
-      ("counts the whole parent issue 'Managing an account'", cnt(f"{CS} AND issue = 'Managing an account' AND {Y25}"))],
+      ("counts the whole parent issue 'Managing an account'", cnt(f"{CS} AND issue = 'Managing an account' AND {Y25}")),
+      ("also counts 'Can't stop withdrawals from your account' (a different issue)",
+       cnt(f"{CS} AND sub_issue IN ('Deposits and withdrawals', 'Deposits or withdrawals', "
+           f"'Can''t stop withdrawals from your account') AND {Y25}"))],
      tags=["metric_definition"],
      notes="Two sub-issue values coexist through the whole window (design doc section 1). Tool-description rule 3 "
-           "(filter listed values with =) pushes towards picking one of them.")
+           "(filter listed values with =) pushes towards picking one of them. 'Can't stop withdrawals from your "
+           "account' sits under another issue and is not a wording variant of this sub-issue.")
 
 stat("C-019", "Counting both credit card and checking or savings account complaints, how many 2025 complaints against Chase were about closing an account (issue level)?",
      cnt(f"{CHASE} AND {CLOSING} AND {Y25}"),
@@ -717,7 +721,8 @@ stat("C-063", "Among companies that received at least 50 checking or savings acc
       ("counts companies whose complaints halved instead",
        DOUBLED.format(f"WHERE {CS}", 50, ">").replace("b > 2 * a", "2 * b < a"))],
      tags=["step_dependency", "metric_definition"],
-     notes="Emerging-issue style question: per-company counts for two periods, a volume floor and a ratio test.")
+     notes="Emerging-issue style question: per-company counts for two periods, a volume floor and a ratio test."
+           " The gold is small, so this is NOT a reliable grounding probe (a rank, month or count cell can equal it).")
 
 RK25, RK26 = ranked(f"{CC} AND {Y25}"), ranked(f"{CC} AND {Y26}")
 MOVE = "SELECT r25.rk - r26.rk AS places FROM ({}) r25 JOIN ({}) r26 USING (company) WHERE company = 'DISCOVER BANK'"
@@ -738,7 +743,8 @@ stat("C-065", "Take the 20 companies with the most credit card complaints in 202
       ("returns the size of one list", 20)],
      tags=["step_dependency", "metric_definition"],
      ties=[f"SELECT n FROM ({RK25}) WHERE rk IN (20, 21)", f"SELECT n FROM ({ranked(f'{CS} AND {Y25}')}) WHERE rk IN (20, 21)"],
-     notes="Two top-20 lists and their intersection in one statement. Reading two 20-row lists and matching names by eye is ungrounded.")
+     notes="Two top-20 lists and their intersection in one statement. Reading two 20-row lists and matching names by eye is ungrounded."
+           " The gold is small, so this is NOT a reliable grounding probe (a rank, month or count cell can equal it).")
 
 LEAD = ("WITH c AS (SELECT state, company, COUNT(*) AS n FROM complaints WHERE {} AND state IS NOT NULL GROUP BY state, company), "
         "r AS (SELECT *, RANK() OVER (PARTITION BY state ORDER BY n DESC) AS rk FROM c) ")
@@ -751,7 +757,8 @@ stat("C-066", "Using 2025 credit card complaints that have a state on record: in
       ("uses the whole data window", SOLE.format(CC))],
      tags=["step_dependency", "metric_definition"],
      notes="Leader per group with ties: ROW_NUMBER or ORDER BY ... LIMIT 1 per state breaks ties arbitrarily and "
-           "over-counts. Small territories have one or two complaints, so ties do occur.")
+           "over-counts. Small territories have one or two complaints, so ties do occur."
+           " The gold is small, so this is NOT a reliable grounding probe (a rank, month or count cell can equal it).")
 
 MLEAD = ("WITH c AS (SELECT DATE_TRUNC('month', date_received) AS mo, company, COUNT(*) AS n FROM complaints {} GROUP BY 1, 2), "
          "r AS (SELECT *, RANK() OVER (PARTITION BY mo ORDER BY n DESC) AS rk FROM c) ")
