@@ -60,7 +60,7 @@ class SqlStep(Strict):
     tool: Literal["sql"]
     args: SqlArgs
     output: SqlOutput | None = None
-    truncated: bool = False          # True if the row cap cut the result (LIMIT n+1 saw an extra row)
+    truncated: bool = False          # True if the row cap cut the result (fetchmany(n+1) saw an extra row)
     error: str | None = None         # error text returned to the agent
     latency_ms: int
 

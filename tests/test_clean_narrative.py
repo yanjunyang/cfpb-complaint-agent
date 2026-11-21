@@ -13,7 +13,9 @@
   R5  '>' '<' and HTML are user content: untouched
   R6  keep paragraphs: literal backslash-n -> real newline; runs of spaces/tabs -> one space;
       spaces around newlines removed; 2+ newlines -> one blank line (\n\n); single \n kept; strip ends
-  Order: R1 before R2 (otherwise R2 turns XX/XX/scrub>/2024 into [DATE]/2024);
+  Order: R6_1 before SEPARATE (otherwise the n in a literal \\n looks like a letter
+         and SEPARATE inserts a space that only R6_3 would remove);
+         R1 before R2 (otherwise R2 turns XX/XX/scrub>/2024 into [DATE]/2024);
          R1, R2 before R3 (otherwise R3 eats the XXXX inside XX/XX/XXXX);
          SEPARATE after R1-R3 (it spaces the placeholders they produce).
   Numbering matches the R1-R6 constants in build_tables.py.

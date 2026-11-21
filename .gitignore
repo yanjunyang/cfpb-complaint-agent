@@ -21,7 +21,6 @@ data/interim/*
 # data/processed: complaints.parquet is rebuildable and may exceed GitHub's 100MB limit.
 data/processed/*
 !data/processed/.gitkeep
-data/processed/complaints.parquet
 
 # --- stores are fully rebuildable from src/complaint_agent/pipeline ---
 stores/*
