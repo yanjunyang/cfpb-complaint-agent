@@ -8,7 +8,9 @@ import json
 import os
 from pathlib import Path
 
-from fake_model import fake_agent, sql_call, submit
+from langchain_core.messages import AIMessage
+
+from fake_model import SQL_TOOL, fake_agent, sql_call, submit
 
 from complaint_agent.eval.grade_statistic import grade_statistic
 from complaint_agent.eval.testset_schema import load
@@ -67,3 +69,29 @@ def test_iteration_cap_stops_a_model_that_never_submits(tmp_path):
     assert trace.final_output is None
     assert sum(s.kind == "llm" for s in trace.steps) == cap
     assert len(trace.sql_steps()) == cap - 1                     # the last requested call is not executed
+
+
+def test_parallel_sql_calls_in_one_turn_do_not_break_each_other(tmp_path):
+    """ToolNode runs one turn's tool calls in a thread pool, all on the agent's single connection.
+
+    Before each call got its own cursor, about 4 in 5 of these calls failed with "Attempting to
+    execute an unsuccessful or closed pending query result" (2026-11-22, duckdb 1.5.6); 4 questions
+    of a gpt-5.4-mini trial hit it on 2026-11-16. Queries stream enough rows to overlap.
+    """
+    n = 8
+    queries = [f"SELECT i FROM range(200000) r(i) WHERE i % {k} = 0 ORDER BY i" for k in range(2, n + 2)]
+    for rep in range(3):
+        parallel = AIMessage(content="", tool_calls=[
+            {"name": SQL_TOOL, "args": {"query": q}, "id": f"p{rep}-{k}"} for k, q in enumerate(queries)
+        ])
+        out = tmp_path / str(rep)
+        fake_agent([parallel, submit(f"s{rep}")]).invoke(question=C004.question, stamp="t", qid="C-004", trace_path=out)
+        [trace] = load_traces(out / "trace.jsonl")
+        steps = trace.sql_steps()                       # completion order, not call order
+        assert sorted(s.args.query for s in steps) == sorted(queries)
+        assert [s.error for s in steps if s.error] == []
+        for s in steps:
+            k = int(s.args.query.split("% ")[1].split(" ")[0])
+            assert s.output.rows[:3] == [[0], [k], [2 * k]]
+            assert s.truncated
+

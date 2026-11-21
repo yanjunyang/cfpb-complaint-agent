@@ -41,7 +41,14 @@ def build_sql_tool(con, sql_description: str | None = None) -> BaseTool:
     @tool("sql_select_tool", description=description)
     def sql_select_tool(query: str, config: Annotated[RunnableConfig, InjectedToolArg],) -> str:
         """Run one SELECT against the complaints table."""
-        sql_result = run_sql(con, query)
+        # ToolNode runs the SQL calls of one turn in parallel threads. A DuckDB result is lazy and
+        # belongs to its connection, so a shared `con` lets one call close another's unfinished
+        # result. A cursor is a separate connection on the same database (same read-only settings).
+        cur = con.cursor()
+        try:
+            sql_result = run_sql(cur, query)
+        finally:
+            cur.close()
         sql_step = sql_result.to_step(query)
         config["configurable"]["recorder"].add_sql_step(sql_step)
         return format_for_llm(sql_result)
