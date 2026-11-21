@@ -43,6 +43,11 @@ class LlmStep(Strict):
     input_tokens: int
     output_tokens: int
     latency_ms: int
+    # Both are subsets of input_tokens and are billed at their own rates (config/prices.json).
+    # None = the provider did not report it, or the trace predates the field (2026-11-16);
+    # the cost report then falls back to the list price for all input tokens and says so.
+    cached_input_tokens: int | None = None
+    cache_write_tokens: int | None = None
 
 
 class SqlArgs(Strict):
@@ -60,7 +65,7 @@ class SqlStep(Strict):
     tool: Literal["sql"]
     args: SqlArgs
     output: SqlOutput | None = None
-    truncated: bool = False          # True if the row cap cut the result (LIMIT n+1 saw an extra row)
+    truncated: bool = False          # True if the row cap cut the result (fetchmany(n+1) saw an extra row)
     error: str | None = None         # error text returned to the agent
     latency_ms: int
 

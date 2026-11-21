@@ -1,0 +1,14 @@
+{
+  "gpt-6.1-terra": {
+    "as_of": "2026-11-16",
+    "source": "https://developers.openai.com/api/docs/pricing",
+    "tier": "standard",
+    "usd_per_mtok": {
+      "input": 1.00,
+      "cached_input": 0.05,
+      "cache_write": 1.25,
+      "output": 5.00
+    },
+    "notes": "Standard tier, 30-minute cache writes (the default). Prompts over 272K input tokens are billed at 2x input / 1.5x output; no run here comes close. Output tokens include reasoning tokens."
+  }
+}

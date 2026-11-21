@@ -7,20 +7,18 @@ import duckdb
 from dotenv import load_dotenv
 from langgraph.graph.message import add_messages
 from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import HumanMessage, AIMessage, ToolMessage, BaseMessage
+from langchain_core.messages import HumanMessage, AIMessage, ToolMessage, BaseMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, START, END
 
 from langchain_core.tools import BaseTool, StructuredTool, InjectedToolArg, tool
 from langchain_core.runnables import RunnableConfig
-from complaint_agent.tools.sql_tool import run_sql, open_readonly, format_for_llm
+from complaint_agent.tools.sql_tool import MAX_ROWS, run_sql, open_readonly, format_for_llm
 from complaint_agent.tools.sql_description import build_sql_tool_description
 from langgraph.prebuilt import ToolNode
 
 from pathlib import Path
 from complaint_agent.eval.trace_schema import FinalOutput, ReasoningEffort, SqlStep, LlmStep, TraceRecord, Step
-
-from IPython.display import Image, display
 
 import pydantic
 
@@ -29,11 +27,13 @@ load_dotenv()
 # Set database connection
 ROOT = Path(__file__).resolve().parents[3]
 STORE = ROOT / "stores" / "complaints.duckdb"
+# Rules for answering and refusing. Read once at construction; the runner records its sha256.
+SYSTEM_PROMPT = ROOT / "config" / "prompts" / "system.md"
 
 # Build SQL tool
 def build_sql_tool(con, sql_description: str | None = None) -> BaseTool:
     if sql_description is None:
-        description = build_sql_tool_description(con=con, max_rows=100) 
+        description = build_sql_tool_description(con=con, max_rows=MAX_ROWS)
     else: # Fake description for testing
         description = sql_description
 
@@ -110,10 +110,14 @@ class cfpb_agent_trace_recorder():
         usage = llm_result.usage_metadata or {}
         input_tokens = usage.get("input_tokens", 0)
         output_tokens = usage.get("output_tokens", 0)
+        # Cache read / write are subsets of input_tokens with their own prices; None when not reported.
+        details = usage.get("input_token_details") or {}
         self.steps.append(LlmStep(kind="llm",
             latency_ms=latency_ms,
             input_tokens=input_tokens,
             output_tokens=output_tokens,
+            cached_input_tokens=details.get("cache_read"),
+            cache_write_tokens=details.get("cache_creation"),
         ))
     
     def add_sql_step(self, sql_step: SqlStep):
@@ -165,12 +169,14 @@ class cfpb_Agent():
         reasoning_effort: str | None = None,
         con: duckdb.DuckDBPyConnection | None = None,
         sql_description: str | None = None,
+        system_prompt: str | None = None,
     ):
         self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
         self._model_arg = model
         self._llm_arg = llm
         self._reasoning_effort_arg = reasoning_effort
         self.con = con if con is not None else open_readonly(STORE)
+        self.system_prompt = SYSTEM_PROMPT.read_text(encoding="utf-8").strip() if system_prompt is None else system_prompt
         self.build_tools(sql_description)
         self.resolve_llm()
         self.graph = self.build_graph()
@@ -286,6 +292,8 @@ class cfpb_Agent():
 
 
     def show_graph(self):
+        # Notebook-only helper: imported here so running the agent does not need IPython.
+        from IPython.display import Image, display
         display(Image(self.graph.get_graph().draw_mermaid_png()))
 
 
@@ -312,6 +320,7 @@ class cfpb_Agent():
         chat_hist: list[dict] | None = None,
         trace_path: Path | None = None,
     ) -> dict[str, Any]:
+
         recorder = cfpb_agent_trace_recorder(self.model, self.reasoning_effort, eval_mode)
         recorder.set_run_id(stamp)
         config = {"metadata": {"run_id": recorder.run_id, "qid": qid}, "configurable": {"recorder": recorder}}
@@ -319,7 +328,8 @@ class cfpb_Agent():
             recorder.set_qid(qid)
         
         try:
-            messages = self._history_messages(chat_hist)
+            messages = [SystemMessage(content=self.system_prompt)] if self.system_prompt else []
+            messages += self._history_messages(chat_hist)
             messages.append(HumanMessage(content=question))
             result = self.graph.invoke(
                 {"messages": messages,
