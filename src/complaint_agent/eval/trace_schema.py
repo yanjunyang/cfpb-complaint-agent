@@ -104,7 +104,8 @@ class Claim(Strict):
 
 class FinalOutput(Strict):
     claims: list[Claim] = Field(default_factory=list,
-    description="A list of raw AI replies made by the agent. Each claim is a string and a list of cited IDs.")
+    description="The answer as short factual statements, one claim each. cited_ids lists the complaint IDs a "
+                "statement relies on; leave it empty when the statement comes from SQL counts.")
     answer_value: float | None = Field(
         default=None, strict=True,
         description="If the question asks for a single number, that number; otherwise None. "

@@ -28,7 +28,8 @@ NOT_LISTED = {"state"}               # standard US state / territory codes; the 
 
 COLUMN_DOCS: dict[str, str] = {
     "complaint_id": "Unique complaint ID (string of digits). One row per complaint.",
-    "date_received": "Date the CFPB received the complaint. Use this for all date filters.",
+    "date_received": "Date the CFPB received the complaint. The default date for filters; use "
+                     "date_sent_to_company only when the question is about when complaints were sent.",
     "product": "Product the complaint is about.",
     "sub_product": "Finer product type within `product`.",
     "issue": "What went wrong, as chosen by the consumer. Values depend on `product`.",
