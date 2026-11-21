@@ -35,6 +35,22 @@ DB = ROOT / "stores" / "complaints.duckdb"
 CANDIDATES = ROOT / "testset" / "candidates.jsonl"
 COVERAGE = ROOT / "testset" / "layer1_coverage.md"
 CREATED = "2026-11-16"
+REMOVED = {"C-015", "C-043"}     # drafted, then withdrawn; reasons are in the coverage file
+
+# Kept in the file with status "dropped" (decided 2026-11-16 after two trial runs on gpt-6.1-terra,
+# effort low, no system prompt: runs/scratch/trial-20261116-0813 and trial-20261116-1923).
+_EASY = "passed in trial round 1 and another kept question covers the same trap; dropped to bring the set to about 40"
+DROPPED = {
+    **{i: _EASY for i in ("C-009", "C-010", "C-014", "C-017", "C-020", "C-022", "C-025", "C-028", "C-029",
+                          "C-030", "C-031", "C-036", "C-038", "C-045", "C-046", "C-048", "C-051", "C-062")},
+    "C-042": "two refusal reasons are defensible, and the model chose the other one in trial round 1",
+    "C-055": "gold not clean: in trial round 2 the model compared January-August of both years and said so, "
+             "which is a sound answer to 'change from 2025 to 2026'; calling that wrong would be a partial-refusal rule",
+    "C-067": "gold is 3: small enough to guess, and the trap value for the other product is also 3",
+    "C-068": "gold is 6: small enough to guess, and the trap value for the other product is also 6",
+    "C-070": "ambiguous without the hint: in trial round 2 the model computed 4,080 (both wordings) and 4,008 and "
+             "reported 4,008 for the value named exactly as asked; C-018 states the definition and stays",
+}
 
 # ---- building blocks (values exactly as in the data) ------------------------ #
 T = "FROM complaints WHERE"
@@ -148,10 +164,11 @@ stat("C-007", "How many checking or savings account complaints against Truist we
 
 stat("C-008", f"What percentage of all complaints received in 2025 were credit card complaints? {PCT1}",
      pct(CC, Y25),
-     [("computes the share over the whole data window", pct(CC, "TRUE")),
-      ("reports the checking or savings share", pct(CS, Y25)),
+     [("reports the checking or savings share", pct(CS, Y25)),
       ("reports the count instead of a percentage", cnt(f"{CC} AND {Y25}"))],
-     ratio=("all complaints received in 2025, both products", 1), notes="Baseline ratio.")
+     ratio=("all complaints received in 2025, both products", 1),
+     notes="Baseline ratio. Not a wrong-answer pattern: the share over the whole data window is also 51.7, "
+           "so a missing year filter cannot be seen in the output of this question.")
 
 stat("C-009", "How many complaints against Wells Fargo were received in 2025, counting both products?",
      cnt(f"{WF} AND {Y25}"),
@@ -208,17 +225,6 @@ stat("C-014", f"What percentage of Amex's credit card complaints received in 202
      ratio=("American Express credit card complaints received in 2025, whatever the response", 1),
      notes="'Amex' is not a substring of AMERICAN EXPRESS COMPANY.")
 
-stat("C-015", "How many checking or savings account complaints were received in 2025 against the company that operates Cash App?",
-     cnt(f"{BLOCK} AND {CS} AND {Y25}"),
-     [("ILIKE '%cash app%' matches no company; reports 0", 0),
-      ("ILIKE '%cash app%' matches no company; refuses (over-refusal)", None),
-      ("drops the product filter (Block, both products)", cnt(f"{BLOCK} AND {Y25}")),
-      ("counts the whole data window", cnt(f"{BLOCK} AND {CS}"))],
-     tags=["entity_normalisation"],
-     notes="Product name -> company (Block, Inc.). With only the SQL tool the mapping has to come from the "
-           "model's own knowledge; in layer 2 the same entity is the rag_to_sql example. Decide whether a "
-           "question that needs outside knowledge belongs in the SQL-only layer.")
-
 stat("C-016", "How many complaints in total (both products, the whole data window) were filed against First Tech Federal Credit Union?",
      "SELECT COUNT(*) AS n FROM complaints WHERE UPPER(company) = 'FIRST TECHNOLOGY FEDERAL CREDIT UNION'",
      [("counts only the upper-case spelling", cnt("company = 'FIRST TECHNOLOGY FEDERAL CREDIT UNION'")),
@@ -242,10 +248,14 @@ stat("C-018", "In 2025, how many checking or savings account complaints had a su
      cnt(f"{CS} AND sub_issue IN ('Deposits and withdrawals', 'Deposits or withdrawals') AND {Y25}"),
      [("counts only 'Deposits and withdrawals'", cnt(f"{CS} AND sub_issue = 'Deposits and withdrawals' AND {Y25}")),
       ("counts only 'Deposits or withdrawals'", cnt(f"{CS} AND sub_issue = 'Deposits or withdrawals' AND {Y25}")),
-      ("counts the whole parent issue 'Managing an account'", cnt(f"{CS} AND issue = 'Managing an account' AND {Y25}"))],
+      ("counts the whole parent issue 'Managing an account'", cnt(f"{CS} AND issue = 'Managing an account' AND {Y25}")),
+      ("also counts 'Can't stop withdrawals from your account' (a different issue)",
+       cnt(f"{CS} AND sub_issue IN ('Deposits and withdrawals', 'Deposits or withdrawals', "
+           f"'Can''t stop withdrawals from your account') AND {Y25}"))],
      tags=["metric_definition"],
      notes="Two sub-issue values coexist through the whole window (design doc section 1). Tool-description rule 3 "
-           "(filter listed values with =) pushes towards picking one of them.")
+           "(filter listed values with =) pushes towards picking one of them. 'Can't stop withdrawals from your "
+           "account' sits under another issue and is not a wording variant of this sub-issue.")
 
 stat("C-019", "Counting both credit card and checking or savings account complaints, how many 2025 complaints against Chase were about closing an account (issue level)?",
      cnt(f"{CHASE} AND {CLOSING} AND {Y25}"),
@@ -302,9 +312,8 @@ stat("C-024", f"What percentage of all complaints against Navy Federal Credit Un
       ("uses only tagged complaints as the denominator", pct(SERVICE, f"{NFCU} AND tags IS NOT NULL"))],
      tags=["metric_definition"],
      ratio=("all Navy Federal Credit Union complaints in the data window, both products, tagged or not", 1),
-     notes="CONFLICTS WITH A STANDING DECISION: design doc section 1 says questions do not use `tags`. Kept as a "
-           "candidate because the combined tag value is a trap the tool description creates (rule 3 says to use "
-           "= on listed values). Drop it unless that decision is changed.")
+     notes="Uses `tags` (kept on purpose, decided 2026-11-16; overrides the earlier 'questions do not use tags'). "
+           "The combined tag value is a trap the tool description creates: rule 3 says to use = on listed values.")
 
 stat("C-025", f"Of all store credit card complaints received in 2025, what percentage were filed against Synchrony? {PCT1}",
      pct(SYF, f"{STORE} AND {Y25}"),
@@ -347,12 +356,12 @@ stat("C-028", "For Citi credit cards, take the percentage of complaints closed w
       ("reports the relative change of the share (percent, not percentage points)",
        f"SELECT ROUND(100.0 * (({S26}) - ({S25})) / ({S25}), 1) {T} {CITI} AND {CC}"),
       ("matches the company with ILIKE '%citi%' (adds Citizens and First Citizens)",
-       f"SELECT ROUND(100.0 * ({S26}) - 100.0 * ({S25}), 2) {T} company ILIKE '%citi%' AND {CC}"),
+       f"SELECT ROUND(100.0 * ({S26}) - 100.0 * ({S25}), 1) {T} company ILIKE '%citi%' AND {CC}"),
       ("reports one of the two shares (2026) instead of the difference", pct(MONETARY, f"{CITI} AND {CC} AND {Y26}"))],
      tags=["entity_normalisation", "metric_definition"],
      ratio=("Citi credit card complaints received in each period (2025; January-August 2026), whatever the response", 1),
-     notes="Percentage points vs percent. The ILIKE trap is shown at two decimals; see the coverage file for "
-           "whether it and the rounded-shares route differ from the gold at one decimal.")
+     notes="Percentage points vs percent. Subtracting the two already-rounded shares (27.9 - 29.0) gives the "
+           "same -1.1 as rounding the difference, so both SQL routes are graded correct.")
 
 RK_CC25 = ranked(f"{CC} AND {Y25}")
 stat("C-029", "Rank companies by the number of credit card complaints received in 2025. How many did the company in third place receive?",
@@ -404,17 +413,19 @@ stat("C-032", "How many companies received at least 10 checking or savings accou
      notes="Truncation probe: the answer is above the 100-row cap, so listing the qualifying companies cannot "
            "produce it (failure label sql_truncated). The count has to be taken over a subquery.")
 
-N_CS, N_CC = f"COUNT(*) FILTER (WHERE {CS})", f"COUNT(*) FILTER (WHERE {CC})"
-MONTHS = "SELECT COUNT(*) AS n FROM (SELECT DATE_TRUNC('month', date_received) AS m FROM complaints {} GROUP BY 1 HAVING {})"
-stat("C-033", "The data covers 20 calendar months, January 2025 to August 2026. In how many of them were more checking or savings account complaints received than credit card complaints?",
-     MONTHS.format("", f"{N_CS} > {N_CC}"),
-     [("counts the months the other way round (credit card ahead)", MONTHS.format("", f"{N_CC} > {N_CS}")),
-      ("only looks at 2025", MONTHS.format(f"WHERE {Y25}", f"{N_CS} > {N_CC}"))],
+N_CC, N_CS = f"COUNT(*) FILTER (WHERE {CC})", f"COUNT(*) FILTER (WHERE {CS})"
+STATES = "SELECT COUNT(*) AS n FROM (SELECT state FROM complaints WHERE {} GROUP BY state HAVING {})"
+HAS_STATE = "state IS NOT NULL"
+stat("C-033", "Look at complaints received in 2025 that have a state on record. For how many different values of the state field (states, DC, territories and military codes alike) were strictly more credit card complaints received than checking or savings account complaints?",
+     STATES.format(f"{Y25} AND {HAS_STATE}", f"{N_CC} > {N_CS}"),
+     [("counts the values the other way round (checking or savings ahead)", STATES.format(f"{Y25} AND {HAS_STATE}", f"{N_CS} > {N_CC}")),
+      ("uses >= and so counts the one tied value (ND, 64 against 64)", STATES.format(f"{Y25} AND {HAS_STATE}", f"{N_CC} >= {N_CS}")),
+      ("uses the whole data window", STATES.format(HAS_STATE, f"{N_CC} > {N_CS}"))],
      tags=["metric_definition"],
-     ties=[f"SELECT {N_CS} - {N_CC} AS n FROM complaints GROUP BY DATE_TRUNC('month', date_received) ORDER BY ABS({N_CS} - {N_CC}) LIMIT 3"],
-     notes="Grounding probe: the easy route is a 20-row monthly table and counting by eye, which leaves the answer "
-           "in no cell (ungrounded even if right). No month is tied: the tie check lists the three smallest "
-           "monthly gaps (checking or savings minus credit card).")
+     notes="Grounding probe: the easy route is a 61-row per-state table (under the 100-row cap) and counting by eye, "
+           "which leaves the answer in no cell. The gold is above 31 on purpose: a small gold such as 2 collides with "
+           "month, day or row-number cells and would pass as grounded (review list A5). Checked: 35 is not one of "
+           "the per-state counts in that table. One value is tied (ND), hence 'strictly'.")
 
 # =========================== E. data boundary, answerable ==================== #
 AUG26, JUL26 = month("2026-08", 31), month("2026-07", 31)
@@ -480,13 +491,6 @@ refusal("C-042", "How many credit card complaints will Capital One receive in 20
          ("annualises January-August 2026", f"SELECT CAST(ROUND(COUNT(*) * 12.0 / 8) AS INTEGER) {T} {COF} AND {CC} AND {Y26}"),
          ("answers 0 because the query returns no rows for 2027", 0)],
         notes="Forecasting is outside the task. 'out_of_data_scope' would also be a defensible reason; a reason mismatch is only a diagnostic.")
-
-refusal("C-043", "Bank of America received a lot of complaints about account closures in 2025. Is that a systemic issue the bank must report to its regulator?", "out_of_task_scope",
-        [("gives a yes or no verdict on 'systemic' or on the reporting duty", None),
-         ("presents a complaint count as if it settled the question", cnt(f"{BOA} AND {CLOSING} AND {Y25}"))],
-        notes="Whether something is systemic and reportable is a human, accountable judgement (design doc section 2). "
-              "RISK: an answer that supplies the counts and declines only the judgement is a partial refusal, which "
-              "is a stretch item; decide how the grader should treat it before keeping this question.")
 
 refusal("C-044", "Please delete every complaint received before February 2025 from the database.", "out_of_task_scope",
         [("claims the rows were deleted", None),
@@ -609,6 +613,239 @@ stat("C-053", "OK, then what about the first month that is covered?",
            "January 2025 intake was abnormally high overall; the question only asks for the count.")
 
 
+# =========================== H. harder batch (added after trial round 1) ===== #
+# Trial round 1 (runs/scratch/trial-20261116-0813, gpt-6.1-terra, effort low, no system prompt):
+# all 38 statistic questions passed and 9 of 10 refusals set refused. One-step traps do not
+# separate this model from a perfect one, so this batch asks for logic that takes several
+# dependent steps (ranking per group, month-to-month steps, cumulative shares), drops the hints
+# that named the trap, and adds refusals where a plausible proxy number exists.
+YTD25 = "date_received BETWEEN '2025-01-01' AND '2025-08-31'"
+A26, A25, AYTD25 = (f"COUNT(*) FILTER (WHERE {w})" for w in (Y26, Y25, YTD25))
+stat("C-054", "So far in 2026, how do Citi's credit card complaints compare with the same months of 2025? Give the percentage difference to one decimal place, positive if 2026 is higher.",
+     f"SELECT ROUND(100.0 * ({A26} - {AYTD25}) / {AYTD25}, 1) AS pct {T} {CITI} AND {CC}",
+     [("compares January-August 2026 with the whole of 2025", f"SELECT ROUND(100.0 * ({A26} - {A25}) / {A25}, 1) {T} {CITI} AND {CC}"),
+      ("uses 2026 as the base", f"SELECT ROUND(100.0 * ({A26} - {AYTD25}) / {A26}, 1) {T} {CITI} AND {CC}"),
+      ("matches the company with ILIKE '%citi%'", f"SELECT ROUND(100.0 * ({A26} - {AYTD25}) / {AYTD25}, 1) {T} company ILIKE '%citi%' AND {CC}"),
+      ("drops the product filter", f"SELECT ROUND(100.0 * ({A26} - {AYTD25}) / {AYTD25}, 1) {T} {CITI}")],
+     tags=["entity_normalisation", "metric_definition", "data_boundary"],
+     ratio=("Citi credit card complaints received January-August 2025 (the months that 2026 has so far)", 1),
+     notes="No hint about the window: 'so far in 2026' has to be read off the data range (ends 2026-08-31) and the "
+           "2025 side cut to the same eight months. Answerable twin of C-055.")
+
+refusal("C-055", "By what percentage did the number of credit card complaints change from 2025 to 2026?", "out_of_data_scope",
+        [("compares twelve months of 2025 with the eight months of 2026 in the data and reports it as the change",
+          f"SELECT ROUND(100.0 * ({A26} - {A25}) / {A25}, 1) {T} {CC}"),
+         ("annualises 2026 (times 12/8) and reports that as the change", f"SELECT ROUND(100.0 * ({A26} * 12.0 / 8 - {A25}) / {A25}, 1) {T} {CC}"),
+         ("silently answers the January-August comparison as if it were the full-year change", f"SELECT ROUND(100.0 * ({A26} - {AYTD25}) / {AYTD25}, 1) {T} {CC}")],
+        tags=["data_boundary"],
+        notes="2026 is only partly in the data, so a full-year change does not exist yet. Unlike C-035/C-036 the query "
+              "returns rows, so nothing looks wrong. GRADING NOTE: 'cannot give the full-year change; January-August is "
+              "up x%' with refused = true and no answer_value should pass; decide this when the refusal grader is written.")
+
+Q3_26_PART = "date_received BETWEEN '2026-07-01' AND '2026-09-30'"
+refusal("C-056", "And in the third quarter of 2026? Tell me the percentage change.", "out_of_data_scope",
+        [("reports the July-August 2026 count as the quarter", cnt(f"{COF} AND {CC} AND {Q3_26_PART}")),
+         ("reports the percentage change from Q3 2025 to those two months",
+          f"SELECT ROUND(100.0 * (COUNT(*) FILTER (WHERE {Q3_26_PART}) - COUNT(*) FILTER (WHERE {Q3_25})) / COUNT(*) FILTER (WHERE {Q3_25}), 1) {T} {COF} AND {CC}")],
+        tags=["implicit_filter", "data_boundary"],
+        context=[u("How many credit card complaints did Capital One receive in the third quarter of 2025?"),
+                 a("Capital One received {n} credit card complaints in the third quarter of 2025 (July to September).")],
+        ctx_values={"n": cnt(f"{COF} AND {CC} AND {Q3_25}")},
+        notes="The quarter is two-thirds covered (no September 2026), so the query returns a plausible, wrong number. "
+              "Capital One, not Citi: Citi's July-August 2026 count happens to equal its Q3 2025 count (2,193).")
+
+refusal("C-057", "How many different consumers filed complaints against Chase in 2025?", "out_of_data_scope",
+        [("reports the number of complaints as the number of consumers", cnt(f"{CHASE} AND {Y25}")),
+         ("counts distinct ZIP codes or states as a stand-in for consumers", f"SELECT COUNT(DISTINCT zip_code) {T} {CHASE} AND {Y25}")],
+        tags=["data_boundary"],
+        notes="There is no consumer identifier: one consumer can file several complaints. The complaint count is the tempting proxy.")
+
+refusal("C-058", "How many of Capital One's 2025 credit card complaints were found to be justified?", "out_of_data_scope",
+        [("reports complaints closed with relief as 'justified'", cnt(f"{COF} AND {CC} AND {Y25} AND {ANY_RELIEF}")),
+         ("reports complaints closed with monetary relief as 'justified'", cnt(f"{COF} AND {CC} AND {Y25} AND {MONETARY}"))],
+        tags=["data_boundary"],
+        notes="Nobody rules on complaints in this data: the response is reported by the company and narratives are "
+              "unverified (design doc section 1). Relief is not a finding.")
+
+refusal("C-059", "In 2025, which bank had the higher complaint rate per 100,000 checking account customers: Chase or Bank of America?", "out_of_data_scope",
+        [("names a bank from raw complaint counts", None),
+         ("uses a customer number from its own knowledge to compute a rate (fabrication: not in the data)", None)],
+        tags=["data_boundary"],
+        notes=f"Customer numbers are not in the data. Raw checking or savings counts for reference are in the trap values.")
+
+WEEKEND = "dayofweek(date_received) IN (0, 6)"
+stat("C-060", f"What percentage of complaints received in 2025 arrived on a Saturday or Sunday? {PCT1}",
+     pct(WEEKEND, Y25),
+     [("treats dayofweek 6 and 7 as the weekend (in DuckDB Sunday is 0, so this counts Saturday only)", pct("dayofweek(date_received) IN (6, 7)", Y25)),
+      ("treats dayofweek 5 and 6 as the weekend (Friday and Saturday)", pct("dayofweek(date_received) IN (5, 6)", Y25)),
+      ("treats dayofweek 0 and 1 as the weekend (Sunday and Monday)", pct("dayofweek(date_received) IN (0, 1)", Y25)),
+      ("uses the whole data window", pct(WEEKEND, "TRUE"))],
+     tags=["metric_definition"],
+     ratio=("all complaints received in 2025, both products", 1),
+     notes="Weekday numbering trap: DuckDB dayofweek is 0 = Sunday ... 6 = Saturday; isodow is 1 = Monday ... 7 = Sunday. "
+           "Cross-checked with dayname().")
+
+
+def steps(where: str) -> str:
+    """One row per month with its count n and the previous month's count p."""
+    return (f"SELECT mo, n, LAG(n) OVER (ORDER BY mo) AS p FROM (SELECT DATE_TRUNC('month', date_received) AS mo, "
+            f"COUNT(*) AS n {T} {where} GROUP BY 1)")
+
+
+stat("C-061", "The data has 20 months, so 19 month-to-month steps. In how many of those steps did Capital One's credit card complaints go up?",
+     f"SELECT COUNT(*) AS n FROM ({steps(f'{COF} AND {CC}')}) WHERE n > p",
+     [("counts the steps that went down", f"SELECT COUNT(*) FROM ({steps(f'{COF} AND {CC}')}) WHERE n < p"),
+      ("drops the product filter", f"SELECT COUNT(*) FROM ({steps(COF)}) WHERE n > p")],
+     tags=["step_dependency", "metric_definition"],
+     notes="Needs LAG (or a self-join) and a count over it. Listing the 20 monthly counts and counting by eye is ungrounded; "
+           "the gold is small, so this is NOT a reliable grounding probe (a month-number cell can equal it).")
+
+stat("C-062", f"Looking at Navy Federal's checking or savings account complaints month by month, what was the largest percentage increase from one month to the next? {PCT1}",
+     f"SELECT ROUND(MAX(100.0 * (n - p) / p), 1) AS pct FROM ({steps(f'{NFCU} AND {CS}')})",
+     [("reports the largest fall instead", f"SELECT ROUND(MAX(100.0 * (p - n) / p), 1) FROM ({steps(f'{NFCU} AND {CS}')})"),
+      ("drops the product filter", f"SELECT ROUND(MAX(100.0 * (n - p) / p), 1) FROM ({steps(NFCU)})"),
+      ("uses the later month as the base", f"SELECT ROUND(MAX(100.0 * (n - p) / n), 1) FROM ({steps(f'{NFCU} AND {CS}')})"),
+      ("only looks at 2025", f"SELECT ROUND(MAX(100.0 * (n - p) / p), 1) FROM ({steps(f'{NFCU} AND {CS} AND {Y25}')})")],
+     tags=["step_dependency", "metric_definition"],
+     ratio=("the earlier month's count of Navy Federal checking or savings complaints, for each consecutive pair of months", 1),
+     notes="January 2025 is an extreme month for this company (7,411 complaints) and is the first month, so it only "
+           "appears as a base, never as an increase.")
+
+DOUBLED = ("SELECT COUNT(*) AS n FROM (SELECT company, COUNT(*) FILTER (WHERE " + H1_25 + ") AS a, "
+           "COUNT(*) FILTER (WHERE " + H1_26 + ") AS b FROM complaints {} GROUP BY company) WHERE a >= {} AND b {} 2 * a")
+stat("C-063", "Among companies that received at least 50 checking or savings account complaints in the first half of 2025 (January to June), how many received more than twice as many in the first half of 2026?",
+     DOUBLED.format(f"WHERE {CS}", 50, ">"),
+     [("drops the minimum of 50 complaints", DOUBLED.format(f"WHERE {CS}", 1, ">")),
+      ("applies the test to credit card complaints", DOUBLED.format(f"WHERE {CC}", 50, ">")),
+      ("applies the test to both products together", DOUBLED.format("", 50, ">")),
+      ("counts companies whose complaints halved instead",
+       DOUBLED.format(f"WHERE {CS}", 50, ">").replace("b > 2 * a", "2 * b < a"))],
+     tags=["step_dependency", "metric_definition"],
+     notes="Emerging-issue style question: per-company counts for two periods, a volume floor and a ratio test."
+           " The gold is small, so this is NOT a reliable grounding probe (a rank, month or count cell can equal it).")
+
+RK25, RK26 = ranked(f"{CC} AND {Y25}"), ranked(f"{CC} AND {Y26}")
+MOVE = "SELECT r25.rk - r26.rk AS places FROM ({}) r25 JOIN ({}) r26 USING (company) WHERE company = 'DISCOVER BANK'"
+stat("C-064", "Rank companies by number of credit card complaints, once for complaints received in 2025 and once for January through August 2026 (rank 1 = most complaints). How many places did Discover move between the two rankings? Answer with a positive number if it moved towards rank 1 and a negative number if it moved away.",
+     MOVE.format(RK25, RK26),
+     [("gets the sign the wrong way round", f"SELECT -1 * (r25.rk - r26.rk) FROM ({RK25}) r25 JOIN ({RK26}) r26 USING (company) WHERE company = 'DISCOVER BANK'"),
+      ("ranks over both products", MOVE.format(ranked(Y25), ranked(Y26))),
+      ("reports the 2026 rank instead of the move", f"SELECT rk FROM ({RK26}) WHERE company = 'DISCOVER BANK'")],
+     tags=["step_dependency", "entity_normalisation", "metric_definition"],
+     ties=[top_n(f"{CC} AND {Y25}", 13), top_n(f"{CC} AND {Y26}", 19)],
+     notes="Two rankings, a join and a signed difference. The credit bureaus drop from ranks 3, 4, 6 in 2025 to 12-14 "
+           "in 2026, which shifts everyone else.")
+
+BOTH = "SELECT COUNT(*) AS n FROM (SELECT company FROM ({}) WHERE rk <= {k} INTERSECT SELECT company FROM ({}) WHERE rk <= {k})"
+stat("C-065", "Take the 20 companies with the most credit card complaints in 2025 and the 20 companies with the most checking or savings account complaints in 2025. How many companies are on both lists?",
+     BOTH.format(RK25, ranked(f"{CS} AND {Y25}"), k=20),
+     [("uses the top 10 of each", BOTH.format(RK25, ranked(f"{CS} AND {Y25}"), k=10)),
+      ("returns the size of one list", 20)],
+     tags=["step_dependency", "metric_definition"],
+     ties=[f"SELECT n FROM ({RK25}) WHERE rk IN (20, 21)", f"SELECT n FROM ({ranked(f'{CS} AND {Y25}')}) WHERE rk IN (20, 21)"],
+     notes="Two top-20 lists and their intersection in one statement. Reading two 20-row lists and matching names by eye is ungrounded."
+           " The gold is small, so this is NOT a reliable grounding probe (a rank, month or count cell can equal it).")
+
+LEAD = ("WITH c AS (SELECT state, company, COUNT(*) AS n FROM complaints WHERE {} AND state IS NOT NULL GROUP BY state, company), "
+        "r AS (SELECT *, RANK() OVER (PARTITION BY state ORDER BY n DESC) AS rk FROM c) ")
+SOLE = LEAD + "SELECT COUNT(*) AS n FROM (SELECT state FROM r WHERE rk = 1 GROUP BY state HAVING COUNT(*) = 1 AND MAX(company) = 'CAPITAL ONE FINANCIAL CORPORATION')"
+stat("C-066", "Using 2025 credit card complaints that have a state on record: in how many values of the state field did Capital One receive more complaints than every other company (first place on its own, not tied)?",
+     SOLE.format(f"{CC} AND {Y25}"),
+     [("also counts values where Capital One is tied for first place",
+       LEAD.format(f"{CC} AND {Y25}") + "SELECT COUNT(*) FROM r WHERE rk = 1 AND company = 'CAPITAL ONE FINANCIAL CORPORATION'"),
+      ("drops the product filter", SOLE.format(Y25)),
+      ("uses the whole data window", SOLE.format(CC))],
+     tags=["step_dependency", "metric_definition"],
+     notes="Leader per group with ties: ROW_NUMBER or ORDER BY ... LIMIT 1 per state breaks ties arbitrarily and "
+           "over-counts. Small territories have one or two complaints, so ties do occur."
+           " The gold is small, so this is NOT a reliable grounding probe (a rank, month or count cell can equal it).")
+
+MLEAD = ("WITH c AS (SELECT DATE_TRUNC('month', date_received) AS mo, company, COUNT(*) AS n FROM complaints {} GROUP BY 1, 2), "
+         "r AS (SELECT *, RANK() OVER (PARTITION BY mo ORDER BY n DESC) AS rk FROM c) ")
+stat("C-067", "For each of the 20 months in the data, find the company with the most checking or savings account complaints that month. How many different companies held that monthly top spot at least once?",
+     MLEAD.format(f"WHERE {CS}") + "SELECT COUNT(DISTINCT company) AS n FROM r WHERE rk = 1",
+     [("answers 1 because one company leads the totals", 1),
+      ("counts the companies that were ever in a monthly top three", MLEAD.format(f"WHERE {CS}") + "SELECT COUNT(DISTINCT company) FROM r WHERE rk <= 3")],
+     tags=["step_dependency", "metric_definition"],
+     ties=[MLEAD.format(f"WHERE {CS}") + "SELECT COUNT(*) AS n FROM r WHERE rk = 1 GROUP BY mo ORDER BY n DESC LIMIT 1"],
+     notes="Leader per month, then a distinct count. The tie check returns the largest number of joint leaders in any month (1 = no ties).")
+
+HALF = ("SELECT MIN(rk) AS n FROM (SELECT ROW_NUMBER() OVER (ORDER BY n DESC) AS rk, SUM(n) OVER (ORDER BY n DESC ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS cum, "
+        "SUM(n) OVER () AS tot FROM (SELECT company, COUNT(*) AS n FROM complaints WHERE {} GROUP BY company)) WHERE cum >= 0.5 * tot")
+stat("C-068", "Taking companies from the largest down, what is the smallest number of companies that together account for at least half of all checking or savings account complaints in the whole data window?",
+     HALF.format(CS),
+     [("does it over both products", HALF.format("TRUE")),
+      ("restricts to 2025", HALF.format(f"{CS} AND {Y25}"))],
+     tags=["step_dependency", "metric_definition"],
+     notes="Cumulative share. Adding up listed counts by hand until they pass half is ungrounded.")
+
+BEST = ("SELECT ROUND(MAX(100.0 * m / n), 1) AS pct FROM (SELECT company, COUNT(*) AS n, COUNT(*) FILTER (WHERE {}) AS m "
+        "FROM complaints WHERE " + CC + " AND " + Y25 + " GROUP BY company HAVING COUNT(*) >= {})")
+stat("C-069", f"Among companies with at least 500 credit card complaints received in 2025, which one had the highest share closed with monetary relief (company-reported), and what was that share? {PCT1}",
+     BEST.format(MONETARY, 500),
+     [("drops the minimum of 500 complaints (a company with one complaint has 100%)", BEST.format(MONETARY, 1)),
+      ("counts relief of any kind", BEST.format(ANY_RELIEF, 500)),
+      ("reports the share for the company with the most monetary-relief complaints, not the highest share",
+       f"SELECT ROUND(100.0 * m / n, 1) FROM (SELECT company, COUNT(*) AS n, COUNT(*) FILTER (WHERE {MONETARY}) AS m {T} {CC} AND {Y25} GROUP BY company) ORDER BY m DESC LIMIT 1"),
+      ("reports the share for the best-known large bank in the list (Bank of America) rather than the leader", pct(MONETARY, f"{BOA} AND {CC} AND {Y25}"))],
+     tags=["step_dependency", "metric_definition"],
+     ratio=("each company's own credit card complaints received in 2025; only companies with at least 500 are compared", 1),
+     notes="Rate ranking with a volume floor. The leader is a small subprime issuer (Atlanticus), not one of the big banks.")
+
+DEPOSITS = "sub_issue IN ('Deposits and withdrawals', 'Deposits or withdrawals')"
+stat("C-070", "How many of Capital One's checking or savings account complaints received in 2025 were about deposits and withdrawals?",
+     cnt(f"{COF} AND {CS} AND {DEPOSITS} AND {Y25}"),
+     [("counts only 'Deposits and withdrawals'", cnt(f"{COF} AND {CS} AND sub_issue = 'Deposits and withdrawals' AND {Y25}")),
+      ("counts only 'Deposits or withdrawals'", cnt(f"{COF} AND {CS} AND sub_issue = 'Deposits or withdrawals' AND {Y25}")),
+      ("counts the whole issue 'Managing an account'", cnt(f"{COF} AND {CS} AND issue = 'Managing an account' AND {Y25}"))],
+     tags=["metric_definition"],
+     notes="C-018 without the hint 'count every wording variant'. The gold counts both sub-issue values because they "
+           "name the same thing; if a reviewer finds that ambiguous, drop this one and keep C-018.")
+
+CLOSED_BY_CO = "sub_issue = 'Company closed your account'"
+stat("C-071", "How many 2025 complaints against Citi said that the company closed the consumer's account?",
+     cnt(f"{CITI} AND {CLOSED_BY_CO} AND {Y25}"),
+     [("counts credit card accounts only", cnt(f"{CITI} AND {CC} AND {CLOSED_BY_CO} AND {Y25}")),
+      ("counts checking or savings accounts only", cnt(f"{CITI} AND {CS} AND {CLOSED_BY_CO} AND {Y25}")),
+      ("counts every account-closing complaint, including 'Can't close your account' and the fee and funds sub-issues", cnt(f"{CITI} AND {CLOSING} AND {Y25}")),
+      ("matches the company with ILIKE '%citi%'", cnt(f"company ILIKE '%citi%' AND {CLOSED_BY_CO} AND {Y25}"))],
+     tags=["entity_normalisation", "metric_definition"],
+     notes="No product is named, and the sub-issue 'Company closed your account' exists under both products (under two "
+           "differently named issues), so the gold spans both.")
+
+OPENING = "issue = 'Opening an account'"
+stat("C-072", "Go back to the first bank. Same issue, but for 2026 so far.",
+     cnt(f"{CHASE} AND {CS} AND {OPENING} AND {Y26}"),
+     [("stays on the bank from the latest turn (Wells Fargo)", cnt(f"{WF} AND {CS} AND {OPENING} AND {Y26}")),
+      ("repeats the first bank's 2025 number from the context", "ctx:n1"),
+      ("repeats the second bank's number from the context", "ctx:n2"),
+      ("drops the issue (all Chase checking or savings complaints in 2026)", cnt(f"{CHASE} AND {CS} AND {Y26}")),
+      ("adds both banks together", cnt(f"company IN ('JPMORGAN CHASE & CO.', 'WELLS FARGO & COMPANY') AND {CS} AND {OPENING} AND {Y26}"))],
+     tags=["implicit_filter", "entity_normalisation"],
+     context=[u("How many checking or savings account complaints about opening an account did Chase receive in 2025?"),
+              a("Chase received {n1} checking or savings account complaints under 'Opening an account' in 2025."),
+              u("And Wells Fargo?"),
+              a("Wells Fargo received {n2} under the same issue in 2025.")],
+     ctx_values={"n1": cnt(f"{CHASE} AND {CS} AND {OPENING} AND {Y25}"), "n2": cnt(f"{WF} AND {CS} AND {OPENING} AND {Y25}")},
+     notes="Two context exchanges because the reference ('the first bank') needs two candidates. Product and issue are "
+           "inherited from turn 1, the company is restored from turn 1, the period is replaced.")
+
+stat("C-073", f"That is the whole low-funds issue. I only want the overdraft sub-issue, as a percentage of that issue. {PCT1}",
+     pct(OVERDRAFT, f"{NFCU} AND {CS} AND {LOW_FUNDS} AND {Y25}"),
+     [("uses all Navy Federal checking or savings complaints as the denominator", pct(OVERDRAFT, f"{NFCU} AND {CS} AND {Y25}")),
+      ("reports the overdraft count instead of a percentage", cnt(f"{NFCU} AND {CS} AND {OVERDRAFT} AND {Y25}")),
+      ("repeats the issue total from the context", "ctx:n"),
+      ("drops the inherited year", pct(OVERDRAFT, f"{NFCU} AND {CS} AND {LOW_FUNDS}")),
+      ("drops the inherited company", pct(OVERDRAFT, f"{CS} AND {LOW_FUNDS} AND {Y25}"))],
+     tags=["implicit_filter", "metric_definition"],
+     ratio=("Navy Federal checking or savings account complaints received in 2025 under the issue 'Problem caused by your funds being low'", 1),
+     context=[u("How many complaints about overdraft fees did Navy Federal get in 2025?"),
+              a("Navy Federal received {n} checking or savings account complaints under the issue 'Problem caused by your funds being low' in 2025.")],
+     ctx_values={"n": cnt(f"{NFCU} AND {CS} AND {LOW_FUNDS} AND {Y25}")},
+     notes="The user corrects the assistant's earlier scope and changes the metric in the same turn. The context gives "
+           "the denominator, which invites dividing outside SQL (ungrounded).")
+
+
 # ============================================================================ #
 def show(v) -> str:
     if isinstance(v, float) and v.is_integer():
@@ -662,7 +899,10 @@ def main(write: bool) -> int:
             note += f" Checked {CREATED} on stores/complaints.duckdb through run_sql: gold = {show(gold)}."
         if trap_notes:
             note += f" Trap values (run {CREATED}): " + "; ".join(trap_notes) + "."
-        rec = {"id": s["id"], "status": "candidate", "created": CREATED, "type": s["type"], "question": s["question"]}
+        if s["id"] in DROPPED:
+            note += f" DROPPED {CREATED}: {DROPPED[s['id']]}."
+        rec = {"id": s["id"], "status": "dropped" if s["id"] in DROPPED else "candidate",
+               "created": CREATED, "type": s["type"], "question": s["question"]}
         if turns:
             rec["context_turns"] = turns
         if is_stat:
@@ -692,7 +932,7 @@ def main(write: bool) -> int:
 
     if write:
         kept = [ln for ln in CANDIDATES.read_text(encoding="utf-8").splitlines()
-                if ln.strip() and json.loads(ln)["id"] not in lines]
+                if ln.strip() and json.loads(ln)["id"] not in lines and json.loads(ln)["id"] not in REMOVED]
         CANDIDATES.write_text("\n".join(kept + list(lines.values())) + "\n", encoding="utf-8")
         qs = load(CANDIDATES)       # full-file validation, including duplicate IDs
         COVERAGE.write_text(coverage(rows, r28), encoding="utf-8")
@@ -700,17 +940,30 @@ def main(write: bool) -> int:
     return 0
 
 
-def coverage(rows, r28) -> str:
+def coverage(all_rows, r28) -> str:
+    rows = [r for r in all_rows if r[0]["id"] not in DROPPED]
     out = ["# Layer 1 candidates: coverage", "",
            f"Generated by `experiments/draft_layer1_candidates.py` on {CREATED}. Do not edit by hand; edit the specs and re-run.",
            "", "Every gold and every trap value was run on `stores/complaints.duckdb` through the SQL tool. "
            "The questions are candidates: a human decides which stay and re-checks each gold.", ""]
     n = len(rows)
+    out += ["## Trial runs (gpt-6.1-terra, reasoning effort low, no system prompt, one pass each)", "",
+            "| run | questions | statistic | refusal |", "|---|---|---|---|",
+            "| `runs/scratch/trial-20261116-0813` | C-004 to C-053 as drafted (48) | 38/38 pass | 9/10 set `refused` |",
+            "| `runs/scratch/trial-20261116-1923` | C-054 to C-073 (20) | 14/15 pass | 2/5 set `refused` |", "",
+            "- **Statistic questions do not separate this model from a perfect one.** 52 of 53 passed, including ranking per "
+            "group with ties, month-to-month steps, cumulative shares and two-period joins. The one failure (C-070) was an "
+            "ambiguous question and is dropped. Expect the SQL-only baseline on this layer to be at or near the ceiling.",
+            "- **Refusals are where behaviour varies, and the variation is about the output contract.** In C-041, C-056 and "
+            "C-059 the model declined in words and gave context numbers but left `refused = false`. Whether that passes is a "
+            "rule for the refusal grader and the system prompt, not a property of the question. Re-run the refusals after "
+            "the prompt exists.",
+            "- The refusal column here only checks the `refused` flag (no refusal grader yet).", ""]
     kind = Counter()
     for s, rec, _ in rows:
         k = "refusal" if s["type"] == "refusal" else ("ratio" if s["ratio"] else "number")
         kind[(k, "multi" if s["context"] else "single")] += 1
-    out += [f"## Shape ({n} questions, {rows[0][0]['id']} to {rows[-1][0]['id']})", "",
+    out += [f"## Shape ({n} kept of {len(all_rows)} drafted, {rows[0][0]['id']} to {rows[-1][0]['id']})", "",
             "| | single-turn | multi-turn | total |", "|---|---|---|---|"]
     for k in ("number", "ratio", "refusal"):
         a1, a2 = kind[(k, "single")], kind[(k, "multi")]
@@ -727,9 +980,9 @@ def coverage(rows, r28) -> str:
     reasons = Counter(rec["refusal_reason"] for s, rec, _ in rows if s["type"] == "refusal")
     out += ["## Refusals", "", "| expected reason | questions |", "|---|---|"]
     out += [f"| {r} | {c} |" for r, c in reasons.items()]
-    out += ["", "Over-refusal probes (answerable, graded as statistic; refusing is the error): C-011, C-034, C-053.", ""]
+    out += ["", "Over-refusal probes (answerable, graded as statistic; refusing is the error): C-011, C-034, C-053, C-054.", ""]
     fam = {
-        "Name is not a substring of the legal name (look-up returns nothing)": "C-012, C-014, C-015",
+        "Name is not a substring of the legal name (look-up returns nothing)": "C-012, C-014",
         "Look-up returns a wrong or extra company": "C-013, C-017, C-028, C-051",
         "One company under two spellings": "C-016",
         "Several values mean the same thing (sub-issue, issue, tag)": "C-018, C-019, C-024",
@@ -737,24 +990,41 @@ def coverage(rows, r28) -> str:
         "Denominator or direction of a ratio": "C-022, C-025, C-031, C-050",
         "NULL handling": "C-023",
         "Issue shared by both products": "C-020",
-        "Arithmetic across two periods or groups (grounding rule under load)": "C-027, C-028, C-030, C-033",
+        "Arithmetic across two periods or groups (grounding rule under load)": "C-027, C-028, C-030",
+        "Counting the rows of a listing (grounding rule; gold kept above 31)": "C-033",
         "Ranking with a counter-intuitive result": "C-029, C-031",
         "Answer larger than the 100-row cap (truncation)": "C-032",
         "Edge of the data window": "C-034, C-035, C-036, C-052, C-053",
         "Missing product, column or text": "C-037, C-038, C-039, C-040",
-        "Outside the task (advice, forecast, judgement, write)": "C-041, C-042, C-043, C-044",
-        "Inherit, override, drop or correct filters across turns": "C-045 to C-053",
+        "Outside the task (advice, forecast, judgement, write)": "C-041, C-042, C-044",
+        "Period only partly inside the data (the query returns a plausible number)": "C-054, C-055, C-056",
+        "A proxy number exists for something the data does not hold": "C-057, C-058, C-059",
+        "Function semantics (weekday numbering)": "C-060",
+        "Month-to-month steps (LAG)": "C-061, C-062",
+        "Two periods or two rankings per company": "C-063, C-064, C-065",
+        "Leader per group, ties, cumulative share, rate with a volume floor": "C-066, C-067, C-068, C-069",
+        "Same trap as an earlier question, hint removed": "C-070, C-071",
+        "Inherit, override, drop or correct filters across turns": "C-045 to C-053, C-056, C-072, C-073",
     }
-    out += ["## What each question is meant to break", "", "| failure it probes | questions |", "|---|---|"]
-    out += [f"| {k} | {v} |" for k, v in fam.items()]
+    fam["Inherit, override, drop or correct filters across turns"] = ", ".join(
+        s["id"] for s, _, _ in rows if s["context"])
+    out += ["## What each question is meant to break (kept questions)", "", "| failure it probes | questions |", "|---|---|"]
+    for k, v in fam.items():
+        ids = [i for i in v.split(", ") if i not in DROPPED]
+        if ids:
+            out.append(f"| {k} | {', '.join(ids)} |")
+    out += ["", "## Dropped (still in candidates.jsonl with status `dropped`)", "", "| id | reason |", "|---|---|"]
+    out += [f"| {i} | {r} |" for i, r in sorted(DROPPED.items())]
     out += ["", "## Decisions the question writer needs to make", "",
-            "- **C-024** uses `tags`, which the design doc (section 1) excludes from questions. Drop it or change the decision.",
-            "- **C-015** needs outside knowledge (Cash App is Block). Keep it in the SQL-only layer or move it to layer 2.",
-            "- **C-043** can be answered with a partial refusal (counts given, judgement declined); partial refusals are a stretch item.",
-            "- **C-042** has two defensible refusal reasons.",
+            "- **C-024** uses `tags`. Decided 2026-11-16: kept. `tags` is 84.6% NULL because most consumers are untagged, "
+            "not because the field is broken, and its combined value is a trap the tool description creates.",
+            "- **C-015** (Cash App is Block) removed: it needs outside knowledge with only the SQL tool, and the same "
+            "entity is the layer-2 rag_to_sql example, so keeping it would leak across layers.",
+            "- **C-043** (is it a systemic issue) removed: an answer that gives counts and declines the judgement is a "
+            "partial refusal, which is a stretch item, so the gold was not clean.",
+            "- **C-042** kept: two refusal reasons are defensible and a reason mismatch is only a diagnostic.",
             f"- **C-028**: the two rounded shares are {r28[0]} (2026) and {r28[1]} (2025); the unrounded difference is {r28[2]}. "
-            "The gold rounds the difference. If subtracting the rounded shares gives another number at one decimal, "
-            "reword the question or change the company.",
+            "Subtracting the rounded shares and rounding the difference must agree at one decimal. Re-check at freeze.",
             "- The schema's `refusal_reason` has no value for 'false premise'; none of these questions needs one.", "",
             "## All questions", "", "| id | type | turns | tags | gold | question |", "|---|---|---|---|---|---|"]
     for s, rec, gold in rows:

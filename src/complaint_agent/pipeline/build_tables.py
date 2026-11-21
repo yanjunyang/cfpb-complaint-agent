@@ -156,16 +156,17 @@ def clean_narrative(text: str | None) -> str | None:
     Normalise CFPB redaction artefacts in one narrative (rules R1–R6, project design §1).
 
     Pure function: no I/O or global state. None in -> None out (NULL narratives must stay NULL,
-    or the has_narrative check fails). Order matters: R1 before R2 before R3.
+    or the has_narrative check fails). Order matters: R6_1 first, then R1 before R2 before R3.
+    R6_1 runs before SEPARATE so the n in a literal \\n is not treated as a letter.
     """
 
     if text is None:
         return None
+    text = re.sub(R6_1, "\n", text)
     text = re.sub(R1, r"[DATE]\1", text)
     text = re.sub(R2, "[DATE]", text)
     text = re.sub(R3, "[REDACTED]", text)
     text = re.sub(SEPARATE, " ", text)
-    text = re.sub(R6_1, "\n", text)
     text = re.sub(R6_2, " ", text)
     text = re.sub(R6_3, "\n", text)
     text = re.sub(R6_4, "\n\n", text)

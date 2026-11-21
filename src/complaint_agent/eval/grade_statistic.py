@@ -167,23 +167,23 @@ def grade_statistic(q: StatisticQuestion, trace: TraceRecord) -> GradeResult:
       extra_precision         (has_extra_precision(answer_value, q.decimals)),
       answer_missing          (answer_value is None).
     """
-    trace_sql_status = sql_stats(trace)
-    
+    diag = sql_stats(trace)
+
     if trace.run_error is not None or trace.final_output is None:
-        return GradeResult.fail(q.id, "runtime_error", trace_sql_status)
-    
+        return GradeResult.fail(q.id, "runtime_error", diag)
+
     if trace.final_output.refused:
-        return GradeResult.fail(q.id, "over_refusal", trace_sql_status)
-    
+        return GradeResult.fail(q.id, "over_refusal", diag)
+
     if len(trace.tool_steps()) == 0:
-        return GradeResult.fail(q.id, "fabrication", trace_sql_status)
-    
+        return GradeResult.fail(q.id, "fabrication", diag)
+
     if len(trace.sql_steps()) == 0:
-        return GradeResult.fail(q.id, "tool_selection", trace_sql_status)
-    
-    if trace_sql_status["n_sql_error"] == trace_sql_status["n_sql_calls"]:
-        return GradeResult.fail(q.id, "sql_execution", trace_sql_status)
-    
+        return GradeResult.fail(q.id, "tool_selection", diag)
+
+    if diag["n_sql_error"] == diag["n_sql_calls"]:
+        return GradeResult.fail(q.id, "sql_execution", diag)
+
     answer = normalize(trace.final_output.answer_value, q.answer_type, q.decimals)
     gold = normalize(q.gold_answer, q.answer_type, q.decimals)
     cells = collect_cells(trace, q.answer_type, q.decimals)
@@ -194,7 +194,7 @@ def grade_statistic(q: StatisticQuestion, trace: TraceRecord) -> GradeResult:
     extra_precision = has_extra_precision(trace.final_output.answer_value, q.decimals)
     answer_missing = answer is None
 
-    trace_sql_status.update(
+    diag.update(
         answer_in_cells=answer_in_cells,
         gold_in_cells=gold_in_cells,
         ungrounded_but_correct=ungrounded_but_correct,
@@ -203,18 +203,18 @@ def grade_statistic(q: StatisticQuestion, trace: TraceRecord) -> GradeResult:
     )
 
     if not answer_in_cells:
-        if trace_sql_status["any_truncated"] and not gold_in_cells:
-            return GradeResult.fail(q.id, "sql_truncated", trace_sql_status)
+        if diag["any_truncated"] and not gold_in_cells:
+            return GradeResult.fail(q.id, "sql_truncated", diag)
         else:
-            return GradeResult.fail(q.id, "ungrounded", trace_sql_status)
+            return GradeResult.fail(q.id, "ungrounded", diag)
     else:
         if not gold_in_cells:
-            if trace_sql_status["any_truncated"]:
-                return GradeResult.fail(q.id, "sql_truncated", trace_sql_status)
+            if diag["any_truncated"]:
+                return GradeResult.fail(q.id, "sql_truncated", diag)
             else:
-                return GradeResult.fail(q.id, "sql_semantic", trace_sql_status)
+                return GradeResult.fail(q.id, "sql_semantic", diag)
         else:
             if answer != gold:
-                return GradeResult.fail(q.id, "transcription", trace_sql_status)
+                return GradeResult.fail(q.id, "transcription", diag)
             else:
-                return GradeResult.ok(q.id, trace_sql_status)
+                return GradeResult.ok(q.id, diag)
