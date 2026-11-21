@@ -1,0 +1,204 @@
+{
+  "generated_at": "2026-11-21T01:59:24+00:00",
+  "n_questions": 2,
+  "repeats": 1,
+  "runs": [
+    {
+      "run_id": "20261121-125856-smoke-r1-gpt-6.1-terra-low",
+      "manifest": {
+        "run_id": "20261121-125856-smoke-r1-gpt-6.1-terra-low",
+        "group": "20261121-125856-smoke",
+        "label": "smoke",
+        "repeat": 1,
+        "repeats": 1,
+        "started_at": "2026-11-21T01:59:05+00:00",
+        "finished_at": "2026-11-21T01:59:24+00:00",
+        "qids": [
+          "C-004",
+          "C-005"
+        ],
+        "requested_model": "gpt-6.1-terra",
+        "reasoning_effort": "low",
+        "llm_call_cap": 8,
+        "warmup": true,
+        "git_commit": "2506333fa2f8819e87f79071d27f5de2b0ae5777",
+        "git_dirty": false,
+        "questions_file": "/Users/yanjunyang/Documents/cfpb-complaint-agent/testset/candidates.jsonl",
+        "questions_sha256": "c9c6f1a63e1e8e6dfb1d8cae50a5a5b8582d5cec79c765cae8c37b5e00964b77",
+        "store_sha256": "fd0935b7c13f03696c2d18511d99934585f4bf8d3cc652a0e2c759960f91e832",
+        "tool_description_sha256": "7160eadb390f7e3c3e02c765a143b92ab346a65026deae9c598090579e320682",
+        "system_prompt_sha256": "4af4f28875d0092bdead9f4615d868db56cb4f4926e402b3425296e73e518db7",
+        "versions": {
+          "langgraph": "1.2.20",
+          "langchain-core": "1.7.6",
+          "langchain-openai": "1.7.4",
+          "duckdb": "1.5.6",
+          "pydantic": "2.14.1"
+        }
+      },
+      "summary": {
+        "n": 2,
+        "passed": 2,
+        "by_type": {
+          "statistic": {
+            "passed": 2,
+            "n": 2
+          }
+        },
+        "failures_by_category": {},
+        "failures_by_subtype": {},
+        "failures_by_category_and_type": {},
+        "latency_ms": {
+          "n": 2,
+          "p50": 8869,
+          "p95": 10029,
+          "max": 10029
+        },
+        "cost_usd": {
+          "n": 2,
+          "total": 0.0049790500000000005,
+          "mean": 0.0024895250000000002,
+          "max": 0.0025013,
+          "basis": {
+            "cache-aware": 2
+          }
+        },
+        "llm_calls_mean": 3.0,
+        "sql_self_correction": {
+          "corrected": 0,
+          "with_error_or_empty": 0,
+          "n_sql_error": 0,
+          "n_sql_empty": 0
+        },
+        "ungrounded_but_correct": 0
+      },
+      "rows": [
+        {
+          "run_id": "20261121-125856-smoke-r1-gpt-6.1-terra-low",
+          "qid": "C-004",
+          "type": "statistic",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 2,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "answer_in_cells": true,
+            "gold_in_cells": true,
+            "ungrounded_but_correct": false,
+            "extra_precision": false,
+            "answer_missing": false
+          },
+          "wall_ms": 10029,
+          "llm_calls": 3,
+          "input_tokens": 8325,
+          "output_tokens": 256,
+          "cost_usd": 0.00247775,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261121-125856-smoke-r1-gpt-6.1-terra-low",
+          "qid": "C-005",
+          "type": "statistic",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 2,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "answer_in_cells": true,
+            "gold_in_cells": true,
+            "ungrounded_but_correct": false,
+            "extra_precision": false,
+            "answer_missing": false
+          },
+          "wall_ms": 8869,
+          "llm_calls": 3,
+          "input_tokens": 8508,
+          "output_tokens": 256,
+          "cost_usd": 0.0025013,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        }
+      ]
+    }
+  ],
+  "passed_per_repeat": [
+    2
+  ],
+  "passed_range": [
+    2,
+    2
+  ],
+  "stability": {
+    "passed_every_repeat": 2,
+    "failed_every_repeat": 0,
+    "mixed": 0
+  },
+  "pooled": {
+    "n": 2,
+    "passed": 2,
+    "by_type": {
+      "statistic": {
+        "passed": 2,
+        "n": 2
+      }
+    },
+    "failures_by_category": {},
+    "failures_by_subtype": {},
+    "failures_by_category_and_type": {},
+    "latency_ms": {
+      "n": 2,
+      "p50": 8869,
+      "p95": 10029,
+      "max": 10029
+    },
+    "cost_usd": {
+      "n": 2,
+      "total": 0.0049790500000000005,
+      "mean": 0.0024895250000000002,
+      "max": 0.0025013,
+      "basis": {
+        "cache-aware": 2
+      }
+    },
+    "llm_calls_mean": 3.0,
+    "sql_self_correction": {
+      "corrected": 0,
+      "with_error_or_empty": 0,
+      "n_sql_error": 0,
+      "n_sql_empty": 0
+    },
+    "ungrounded_but_correct": 0
+  },
+  "models_in_traces": [
+    "gpt-6.1-terra"
+  ],
+  "prices": {
+    "gpt-6.1-terra": {
+      "as_of": "2026-11-16",
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "tier": "standard",
+      "usd_per_mtok": {
+        "input": 1.0,
+        "cached_input": 0.05,
+        "cache_write": 1.25,
+        "output": 5.0
+      },
+      "notes": "Standard tier, 30-minute cache writes (the default). Prompts over 272K input tokens are billed at 2x input / 1.5x output; no run here comes close. Output tokens include reasoning tokens."
+    }
+  },
+  "config_drift_between_repeats": [],
+  "incomplete_runs": [],
+  "per_question_passes": {
+    "C-004": 1,
+    "C-005": 1
+  }
+}
