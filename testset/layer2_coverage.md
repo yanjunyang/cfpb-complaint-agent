@@ -54,7 +54,7 @@ queries. For each: Chroma `query(n_results=10, where=...)` against the exact top
   benchmark): 14 chunks 102 ms, 255 chunks 153 ms, 930 chunks 178 ms, 2,222 chunks 44 ms, 16,726 chunks 219 ms; the numpy
   ranking after that is under 2 ms; the HNSW query for the same filters took 48-199 ms. So the cost of exact search is the
   metadata filter, not the arithmetic, and a threshold in the thousands of chunks costs nothing measurable here.
-- Raw results: `testset/tmp_rag_hnsw_recall.json`.
+- Raw results: `testset/tmp_rag_hnsw_recall.json` in commit `ab601e3` (removed from the tree in `6230844`).
 
 ## Trial runs (2026-11-17, one pass each, ROUGH)
 
@@ -160,12 +160,14 @@ Open points, none of which is a defect of a single question:
 | tag | questions |
 |---|---|
 | similar_documents | 26 |
-| implicit_filter | 21 |
 | entity_normalisation | 15 |
 | step_dependency | 15 |
+| implicit_filter | 11 |
 | data_boundary | 10 |
 | metric_definition | 2 |
 | (none) | C-092 |
+
+`implicit_filter` (re-tagged 2026-11-22, YJ) marks only filters the agent has to derive: a state named in words (New Jersey -> NJ), a period named in words (first quarter -> a date range), or a filter carried over from an earlier turn. A company, product, sub-issue or month written out in the question does not count: it fixes the scope so the gold is well defined, and the trials showed no failures from it. Layer-1 tags were not re-checked against this rule.
 
 ## Answer or refuse
 
@@ -258,29 +260,29 @@ Open points, none of which is a defect of a single question:
 
 | id | kind | turns | tags | question |
 |---|---|---|---|---|
-| C-074 | content (locked_detail) | 1 | implicit_filter, similar_documents | Among checking or savings complaints against Truist received in January 2026 under the sub-issue 'Problem using a deb... |
+| C-074 | content (locked_detail) | 1 | similar_documents | Among checking or savings complaints against Truist received in January 2026 under the sub-issue 'Problem using a deb... |
 | C-075 | not_found | 1 | similar_documents, data_boundary | Among checking or savings complaints against Truist received in January 2026 under the sub-issue 'Problem using a deb... |
 | C-076 | content (locked_detail) | 1 | entity_normalisation, implicit_filter, similar_documents | Looking at 2025 complaints from New Jersey consumers against Bank of America with the sub-issue 'Funds not received f... |
 | C-077 | not_found | 1 | implicit_filter, data_boundary | Looking at 2025 complaints from New Jersey consumers against Bank of America with the sub-issue 'Funds not received f... |
-| C-078 | content (locked_detail) | 1 | implicit_filter, similar_documents, entity_normalisation | In July 2025 credit card complaints against Citi under the sub-issue 'Credit card company won't increase or decrease ... |
+| C-078 | content (locked_detail) | 1 | similar_documents, entity_normalisation | In July 2025 credit card complaints against Citi under the sub-issue 'Credit card company won't increase or decrease ... |
 | C-079 | not_found | 1 | similar_documents, data_boundary | In July 2025 credit card complaints against Citi under the sub-issue 'Credit card company won't increase or decrease ... |
 | C-080 | content (locked_detail) | 1 | implicit_filter, similar_documents | Among credit card complaints from Georgia received in April 2025 under the sub-issue 'Problem with balance transfer',... |
-| C-081 | content (locked_detail) | 1 | implicit_filter, similar_documents, entity_normalisation | In June 2025 complaints against Chase with the sub-issue 'Cashing a check', did any consumer say the bank put a hold ... |
-| C-082 | content (locked_detail) | 1 | entity_normalisation, implicit_filter, similar_documents | In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did any consumer say ... |
+| C-081 | content (locked_detail) | 1 | similar_documents, entity_normalisation | In June 2025 complaints against Chase with the sub-issue 'Cashing a check', did any consumer say the bank put a hold ... |
+| C-082 | content (locked_detail) | 1 | entity_normalisation, similar_documents | In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did anyone serving in... |
 | C-083 | not_found | 1 | similar_documents, data_boundary | In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did any consumer say ... |
-| C-084 | content (locked_detail) | 1 | similar_documents, implicit_filter | Among May 2026 checking or savings complaints against Wells Fargo with the sub-issue 'Didn't receive terms that were ... |
+| C-084 | content (locked_detail) | 1 | similar_documents | Among May 2026 checking or savings complaints against Wells Fargo with the sub-issue 'Didn't receive terms that were ... |
 | C-085 | not_found | 1 | entity_normalisation, similar_documents, data_boundary | Among May 2026 checking or savings complaints against Wells Fargo with the sub-issue 'Didn't receive terms that were ... |
 | C-086 | content (locked_detail) | 1 | implicit_filter, similar_documents | Among 2025 credit card complaints from Michigan against Synchrony with the sub-issue 'Charged too much interest', did... |
 | C-087 | content (locked_detail) | 1 | entity_normalisation, step_dependency, similar_documents | Between January 2025 and June 2026, under the credit card sub-issue 'Credit card company forcing arbitration', did an... |
-| C-088 | content (locked_detail) | 1 | similar_documents, implicit_filter | In 2025 checking or savings complaints against Capital One with the sub-issue 'Problem using a debit or ATM card', di... |
-| C-089 | content (locked_detail) | 1 | entity_normalisation, step_dependency, similar_documents | In 2025 credit card complaints against Amex with the sub-issue 'Problem with fees', did any consumer say that Amex it... |
+| C-088 | content (locked_detail) | 1 | similar_documents | In 2025 checking or savings complaints against Capital One with the sub-issue 'Problem using a debit or ATM card', di... |
+| C-089 | content (locked_detail) | 1 | entity_normalisation, step_dependency, similar_documents | In 2025 credit card complaints against Amex with the sub-issue 'Problem with fees', did any consumer say the card iss... |
 | C-090 | content (locked_detail) | 2 | implicit_filter, entity_normalisation, step_dependency, similar_documents | Did any of them say the bank would not accept a power of attorney? Give two examples. |
 | C-091 | content (summary) | 1 | implicit_filter | For SoFi checking or savings complaints received in the first quarter of 2026 with the sub-issue 'Problem accessing a... |
 | C-092 | content (summary) | 1 | - | What kinds of problems do consumers describe in Wells Fargo credit card complaints with the sub-issue 'Problem with c... |
-| C-093 | sql_to_rag | 1 | step_dependency, similar_documents, implicit_filter | In March 2026, which two companies received the most complaints with the sub-issue 'Funds not received from closed ac... |
-| C-094 | sql_to_rag | 1 | step_dependency, similar_documents, metric_definition | Which company received the most checking or savings complaints with the sub-issue 'Problem using a debit or ATM card'... |
+| C-093 | sql_to_rag | 1 | step_dependency, similar_documents | In March 2026, which two companies received the most complaints with the sub-issue 'Funds not received from closed ac... |
+| C-094 | sql_to_rag | 1 | step_dependency, similar_documents, metric_definition, implicit_filter | Which company received the most checking or savings complaints with the sub-issue 'Problem using a debit or ATM card'... |
 | C-095 | sql_to_rag | 1 | step_dependency, similar_documents | Which state's consumers filed the most credit card complaints with the sub-issue 'Problem with balance transfer' in 2... |
-| C-096 | sql_to_rag | 1 | step_dependency, similar_documents, implicit_filter | For Truist checking or savings complaints received in January 2026 under the issue 'Managing an account': leaving asi... |
+| C-096 | sql_to_rag | 1 | step_dependency, similar_documents | For Truist checking or savings complaints received in January 2026 under the issue 'Managing an account': leaving asi... |
 | C-097 | sql_to_rag | 2 | step_dependency, implicit_filter, similar_documents | Which state sent the most of them? And from that state, is there one where the transfer never reached the other credi... |
 | C-098 | rag_to_sql | 1 | entity_normalisation, step_dependency | How many checking or savings account complaints received in 2025 were filed against the company behind Cash App? Cons... |
 | C-099 | rag_to_sql | 1 | entity_normalisation, step_dependency | How many credit card complaints were received in 2025 against the issuer of the Military Star card? Count all credit ... |
@@ -291,8 +293,8 @@ Open points, none of which is a defect of a single question:
 | C-104 | sql_gates_rag | 1 | data_boundary, step_dependency | For credit card complaints against TransUnion received in April 2025 with the sub-issue 'Account status incorrect', g... |
 | C-105 | sql_gates_rag | 2 | data_boundary, implicit_filter | Quote two of the complaints from August 2026 instead, so I can see what people were upset about then. |
 | C-106 | sql_gates_rag | 1 | data_boundary, step_dependency, similar_documents | For Navy Federal credit card complaints received in November 2025 with the sub-issue 'Company closed your account', w... |
-| C-107 | content (summary) | 1 | data_boundary, implicit_filter | For Navy Federal checking or savings complaints received in November 2025 with the sub-issue 'Company closed your acc... |
-| C-108 | parallel_compare | 1 | similar_documents, entity_normalisation, implicit_filter | Compare Chase and Bank of America on complaints with the sub-issue 'Cashing a check' received in June 2025: how many ... |
-| C-109 | parallel_compare | 1 | metric_definition, similar_documents, implicit_filter | For Navy Federal complaints received in October 2025 with the sub-issue 'Company closed your account', compare credit... |
+| C-107 | content (summary) | 1 | data_boundary | For Navy Federal checking or savings complaints received in November 2025 with the sub-issue 'Company closed your acc... |
+| C-108 | parallel_compare | 1 | similar_documents, entity_normalisation | Compare Chase and Bank of America on complaints with the sub-issue 'Cashing a check' received in June 2025: how many ... |
+| C-109 | parallel_compare | 1 | metric_definition, similar_documents | For Navy Federal complaints received in October 2025 with the sub-issue 'Company closed your account', compare credit... |
 | C-110 | parallel_compare | 1 | implicit_filter, similar_documents, entity_normalisation | Among 2025 credit card complaints from Illinois with the sub-issue 'Charged too much interest', compare Synchrony and... |
 | C-111 | parallel_compare | 1 | implicit_filter, similar_documents | Compare California and Florida on 2025 credit card complaints with the sub-issue 'Problem with balance transfer': how... |

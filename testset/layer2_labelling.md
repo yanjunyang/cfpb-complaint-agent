@@ -73,7 +73,7 @@ Rows are in complaint-ID order, not retrieval order, so the position does not su
 
 12 complaints in scope, 6 with a narrative; **all of them are below**, so after labelling `gold_is_complete` can be set to true.
 
-- **C-076**: Looking at 2025 complaints from New Jersey consumers against Bank of America with the sub-issue 'Funds not received from closed account': did any consumer say the check for their closing balance was cashed by someone else? Give an example.
+- **C-076**: Looking at 2025 complaints from New Jersey consumers against Bank of America with the sub-issue 'Funds not received from closed account': did any consumer say the check for their closing balance was used by another person? Give an example.
   - criterion: Relevant only if the narrative states that a check for the balance of the closed account was issued AND that someone other than the consumer cashed, deposited or negotiated it (whoever found that out). Not relevant: the check was promised or mailed and has not arrived, with nothing said about another person cashing it; the closure is still pending; funds are held for investigation.
 - **C-077**: Looking at 2025 complaints from New Jersey consumers against Bank of America with the sub-issue 'Funds not received from closed account': did any consumer say the bank had turned their money over to the state as unclaimed property?
   - criterion: Relevant if the consumer says the balance was sent (escheated) to a state unclaimed-property programme. Not relevant: funds held by the bank, a check that did not arrive, a check cashed by someone else.
@@ -94,7 +94,7 @@ Rows are in complaint-ID order, not retrieval order, so the position does not su
 - **C-078**: In July 2025 credit card complaints against Citi under the sub-issue 'Credit card company won't increase or decrease your credit limit', did any consumer say the limit was cut right after they made a payment? Give two examples.
   - criterion: Relevant only if the consumer ties the reduction to a payment they made on this card, in time or as its cause (the limit dropped the day after, right after, or each time they paid the balance down). Not relevant: a limit cut with no stated link to a payment; a general statement that payments were always on time; hardship or settlement requests; credit reporting disputes.
 - **C-079**: In July 2025 credit card complaints against Citi under the sub-issue 'Credit card company won't increase or decrease your credit limit', did any consumer say their limit was cut after they had missed a payment or paid late?
-  - criterion: Relevant only if the consumer says that they themself missed a payment or paid late on this card AND that the limit was reduced afterwards. Not relevant: statements that they never missed a payment or were never late (the usual wording in this scope); a late payment on some other account.
+  - criterion: Relevant only if the consumer says that they themself missed a payment or paid late (on this or any other account) AND that the limit was reduced afterwards. Not relevant: statements that they never missed a payment or were never late (the usual wording in this scope).
 
 | # | complaint_id | company · state · received | found by | narrative | C-078 | C-079 |
 |---|---|---|---|---|---|---|
@@ -150,8 +150,8 @@ Rows are in complaint-ID order, not retrieval order, so the position does not su
 
 10 complaints in scope, 6 with a narrative; **all of them are below**, so after labelling `gold_is_complete` can be set to true.
 
-- **C-082**: In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did any consumer say the 6% interest cap of the Servicemembers Civil Relief Act was not being applied to their account? Give an example.
-  - criterion: Relevant only if the consumer claims the interest cap of the federal Servicemembers Civil Relief Act for this card AND says it is not being applied (interest is still charged above it, or the request was refused or ignored). Not relevant: a request made only under a state servicemember law, with no claim to the federal cap (the question asks about the federal Act); questions about how payments are applied to promotional balances; purchase disputes; credit reporting.
+- **C-082**: In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did anyone serving in the armed forces say the issuer would not reduce the interest rate on their card even though the law entitles people in the military to that? Give an example.
+  - criterion: Relevant only if the consumer says they are entitled to a lower interest rate on this card under a legal protection for military members (the federal Servicemembers Civil Relief Act or a state law) AND that the issuer did not apply it (interest still charged above it, or the request refused or ignored). Not relevant: interest complaints with no claim to a military protection (for example how payments are split across promotional balances); purchase disputes; credit reporting.
 - **C-083**: In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did any consumer say their account was sent to collections while they were deployed?
   - criterion: Relevant only if one and the same narrative says both that the account was placed in collections and that this happened while the consumer was deployed or on active duty. Not relevant: collections with no deployment; SCRA interest claims with no collections.
 
@@ -268,8 +268,8 @@ Rows are in complaint-ID order, not retrieval order, so the position does not su
 
 330 complaints in scope, 225 with a narrative; **pooled** (top 20 of three retrievers): complaints not listed count as not relevant.
 
-- **C-089**: In 2025 credit card complaints against Amex with the sub-issue 'Problem with fees', did any consumer say that Amex itself closed their card after charging the annual fee and then would not refund the fee? Give two examples.
-  - criterion: Relevant only if all three are stated: (1) an annual fee was charged, (2) afterwards the ISSUER closed or cancelled the account, (3) the issuer did not refund the fee (in full or pro rata) when asked. How long after the fee the closure came does not matter. Not relevant: the consumer cancelled the card themself (inside or outside the refund window); annual fee complaints with no closure; late fees.
+- **C-089**: In 2025 credit card complaints against Amex with the sub-issue 'Problem with fees', did any consumer say the card issuer closed their account and then refused to refund the annual fee it had charged? Give two examples.
+  - criterion: Relevant only if all three are stated: (1) an annual fee was charged, (2) the ISSUER closed or cancelled the account, (3) the fee was not refunded, in full or pro rata. The narrative does not have to say a refund was requested, and how long after the fee the closure came does not matter. Not relevant: the consumer cancelled the card themself (inside or outside the refund window); annual fee complaints with no closure; late fees.
 
 | # | complaint_id | company · state · received | found by | narrative | C-089 |
 |---|---|---|---|---|---|

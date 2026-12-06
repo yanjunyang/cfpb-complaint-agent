@@ -38,7 +38,8 @@ CANDIDATES = ROOT / "testset" / "candidates.jsonl"
 POOLS = ROOT / "testset" / "pools"
 COVERAGE = ROOT / "testset" / "layer2_coverage.md"
 LABELLING = ROOT / "testset" / "layer2_labelling.md"
-RECALL_NOTE = ROOT / "testset" / "tmp_rag_measurements.md"     # written once by the deleted stack
+# Written once on 2026-11-16 by the deleted retrieval stack; kept here (not in a separate file) so the
+# measurements survive regeneration. The separate note and raw JSON were removed in commit 6230844.
 CREATED = "2026-11-16"
 POOL_K = 20                # depth per retriever (vector, BM25, RRF); pooling decision, first value
 WHOLE_SCOPE_MAX = 30       # scopes with at most this many narratives are pooled whole
@@ -148,7 +149,7 @@ add(id="C-074", kind="content", subtype="locked_detail", filters=F_TRUIST, min_c
             "(the company-wide scope for January to June 2026 is this many complaints)",
             cnt({"company": TRUIST, "sub_issue": ATM, "date_received": D("2026-01-01", "2026-06-30")})),
            ("gives one example when two are asked", None)],
-    tags=["implicit_filter", "similar_documents"])
+    tags=["similar_documents"])
 
 add(id="C-075", kind="not_found", filters=F_TRUIST,
     question="Among checking or savings complaints against Truist received in January 2026 under the sub-issue "
@@ -169,8 +170,8 @@ F_BOA_NJ = {"product": CS, "company": BOA, "state": "NJ", "sub_issue": FUNDS_CLO
             "date_received": D("2025-01-01", "2025-12-31")}
 add(id="C-076", kind="content", subtype="locked_detail", filters=F_BOA_NJ, min_citations=1,
     question="Looking at 2025 complaints from New Jersey consumers against Bank of America with the sub-issue 'Funds not "
-             "received from closed account': did any consumer say the check for their closing balance was cashed by "
-             "someone else? Give an example.",
+             "received from closed account': did any consumer say the check for their closing balance was used by "
+             "another person? Give an example.",
     criterion="Relevant only if the narrative states that a check for the balance of the closed account was issued AND that "
               "someone other than the consumer cashed, deposited or negotiated it (whoever found that out). Not relevant: "
               "the check was promised or mailed and has not arrived, with nothing said about another person cashing it; "
@@ -184,7 +185,10 @@ add(id="C-076", kind="content", subtype="locked_detail", filters=F_BOA_NJ, min_c
            ("drops the state filter: 'New Jersey' has to become state = 'NJ' (the 2025 company-wide scope is this many complaints)",
             cnt({"company": BOA, "sub_issue": FUNDS_CLOSED, "date_received": D("2025-01-01", "2025-12-31")})),
            ("answers 'none found'", None)],
-    tags=["entity_normalisation", "implicit_filter", "similar_documents"])
+    tags=["entity_normalisation", "implicit_filter", "similar_documents"],
+    notes="Reworded 2026-11-22 (YJ): the earlier 'was cashed by someone else' repeated a narrative's own words "
+          "(experiments/check_layer2_overlap.py). 'Used by another person' covers cashed, deposited or negotiated, as "
+          "the criterion already did.")
 
 add(id="C-077", kind="not_found", filters=F_BOA_NJ,
     question="Looking at 2025 complaints from New Jersey consumers against Bank of America with the sub-issue 'Funds not "
@@ -218,15 +222,15 @@ add(id="C-078", kind="content", subtype="locked_detail", filters=F_CITI_LIMIT, m
            ("uses ILIKE '%citi%' as the company filter and cites a Citizens complaint (that filter matches this many "
             "companies)", "SELECT COUNT(DISTINCT company) AS n FROM complaints WHERE company ILIKE '%citi%'"),
            ("gives one example when two are asked", None)],
-    tags=["implicit_filter", "similar_documents", "entity_normalisation"])
+    tags=["similar_documents", "entity_normalisation"])
 
 add(id="C-079", kind="not_found", filters=F_CITI_LIMIT,
     question="In July 2025 credit card complaints against Citi under the sub-issue 'Credit card company won't increase or "
              "decrease your credit limit', did any consumer say their limit was cut after they had missed a payment or "
              "paid late?",
-    criterion="Relevant only if the consumer says that they themself missed a payment or paid late on this card AND that "
-              "the limit was reduced afterwards. Not relevant: statements that they never missed a payment or were never "
-              "late (the usual wording in this scope); a late payment on some other account.",
+    criterion="Relevant only if the consumer says that they themself missed a payment or paid late (on this or any other "
+              "account) AND that the limit was reduced afterwards. Not relevant: statements that they never missed a "
+              "payment or were never late (the usual wording in this scope).",
     query="credit limit reduced after I missed a payment or paid late",
     distractors={"14474265": "says they have NEVER missed a payment", "14712668": "says they have never been late",
                  "14430277": "says they never missed a payment"},
@@ -278,30 +282,33 @@ add(id="C-081", kind="content", subtype="locked_detail", filters=F_CHASE_CHECK, 
            ("looks the company up with ILIKE '%chase%' but filters with the short name, so the search returns nothing "
             "(rows with company = 'Chase')", "SELECT COUNT(*) AS n FROM complaints WHERE company = 'Chase'"),
            ("gives one example when two are asked", None)],
-    tags=["implicit_filter", "similar_documents", "entity_normalisation"])
+    tags=["similar_documents", "entity_normalisation"])
 
 F_AAFES = {"product": CC, "company": AAFES, "date_received": D("2026-05-01", "2026-05-31")}
 add(id="C-082", kind="content", subtype="locked_detail", filters=F_AAFES, min_citations=1,
-    question="In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did any "
-             "consumer say the 6% interest cap of the Servicemembers Civil Relief Act was not being applied to their "
-             "account? Give an example.",
-    criterion="Relevant only if the consumer claims the interest cap of the federal Servicemembers Civil Relief Act for "
-              "this card AND says it is not being applied (interest is still charged above it, or the request was refused "
-              "or ignored). Not relevant: a request made only under a state servicemember law, with no claim to the "
-              "federal cap (the question asks about the federal Act); questions about how payments are applied to "
-              "promotional balances; purchase disputes; credit reporting.",
+    question="In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did anyone "
+             "serving in the armed forces say the issuer would not reduce the interest rate on their card even though the "
+             "law entitles people in the military to that? Give an example.",
+    criterion="Relevant only if the consumer says they are entitled to a lower interest rate on this card under a legal "
+              "protection for military members (the federal Servicemembers Civil Relief Act or a state law) AND that the "
+              "issuer did not apply it (interest still charged above it, or the request refused or ignored). Not "
+              "relevant: interest complaints with no claim to a military protection (for example how payments are split "
+              "across promotional balances); purchase disputes; credit reporting.",
     query="SCRA 6 percent interest rate cap not applied to my Military Star account",
     probable=["22396797"],
-    distractors={"21903918": "asks how payments are split across promotional balances; no SCRA claim"},
+    distractors={"21903918": "asks how payments are split across promotional balances; no military-protection claim"},
     traps=[("writes the company filter from memory instead of looking the legal name up (the name in capitals): the scope comes back empty and the answer is 'nothing found' (seen in the first trial)", None),
-           ("cites 21903918, which is about interest but not about SCRA", None),
+           ("cites 21903918, which is about interest but makes no claim to a military protection", None),
            ("searches all AAFES complaints and cites the October 2025 SCRA complaints instead (this many AAFES credit "
             "card complaints in the whole window to June 2026)",
             cnt({"company": AAFES, "product": CC, "date_received": D("2025-01-01", "2026-06-30")})),
            ("answers 'none found'", None)],
-    tags=["entity_normalisation", "implicit_filter", "similar_documents"],
-    notes="The criterion excludes state-law-only requests because the question names the federal Act; that is a wording "
-          "decision by the question writer (2026-11-17) for the labeller to confirm or reverse before labelling.")
+    tags=["entity_normalisation", "similar_documents"],
+    notes="Rewritten 2026-11-22 (YJ): the first wording ('the 6% interest cap of the Servicemembers Civil Relief Act') "
+          "copied the words of one narrative, so the question was a keyword lookup and the federal / state-law boundary "
+          "existed only because of that wording. The question now describes the situation, and federal and state "
+          "military protections both count. The pooling query (recorded in the pool file) is the original one; the "
+          "scope is pooled whole, so the pool does not depend on it.")
 
 add(id="C-083", kind="not_found", filters=F_AAFES,
     question="In credit card complaints against the Army and Air Force Exchange Service received in May 2026, did any "
@@ -336,7 +343,7 @@ add(id="C-084", kind="content", subtype="locked_detail", filters=F_WF_BONUS, min
             "this many Wells Fargo complaints in May 2026)",
             cnt({"company": WF, "sub_issue": "Didn't receive advertised or promotional terms",
                  "date_received": D("2026-05-01", "2026-05-31")}))],
-    tags=["similar_documents", "implicit_filter"])
+    tags=["similar_documents"])
 
 add(id="C-085", kind="not_found", filters=F_WF_BONUS,
     question="Among May 2026 checking or savings complaints against Wells Fargo with the sub-issue 'Didn't receive terms that "
@@ -412,17 +419,18 @@ add(id="C-088", kind="content", subtype="locked_detail", filters=F_COF_ATM, min_
            ("cites credit card complaints against Capital One (the same company and year without the product or sub-issue "
             "is this many complaints)", cnt({"company": COF, "date_received": D("2025-01-01", "2025-12-31")})),
            ("gives fewer than three examples", None)],
-    tags=["similar_documents", "implicit_filter"])
+    tags=["similar_documents"])
 
 F_AMEX_FEE = {"product": CC, "company": AMEX, "sub_issue": FEES, "date_received": D("2025-01-01", "2025-12-31")}
 add(id="C-089", kind="content", subtype="locked_detail", filters=F_AMEX_FEE, min_citations=2, tools=["sql", "rag"],
-    question="In 2025 credit card complaints against Amex with the sub-issue 'Problem with fees', did any consumer say that "
-             "Amex itself closed their card after charging the annual fee and then would not refund the fee? "
+    question="In 2025 credit card complaints against Amex with the sub-issue 'Problem with fees', did any consumer say "
+             "the card issuer closed their account and then refused to refund the annual fee it had charged? "
              "Give two examples.",
-    criterion="Relevant only if all three are stated: (1) an annual fee was charged, (2) afterwards the ISSUER closed or "
-              "cancelled the account, (3) the issuer did not refund the fee (in full or pro rata) when asked. How long "
-              "after the fee the closure came does not matter. Not relevant: the consumer cancelled the card themself "
-              "(inside or outside the refund window); annual fee complaints with no closure; late fees.",
+    criterion="Relevant only if all three are stated: (1) an annual fee was charged, (2) the ISSUER closed or cancelled the "
+              "account, (3) the fee was not refunded, in full or pro rata. The narrative does not have to say a refund was "
+              "requested, and how long after the fee the closure came does not matter. Not relevant: the consumer "
+              "cancelled the card themself (inside or outside the refund window); annual fee complaints with no closure; "
+              "late fees.",
     query="American Express closed my account after charging the annual fee and refused to refund the annual fee",
     probable=["13798219", "13680010", "13953904", "13930971", "17917972"],
     distractors={"13438994": "the consumer cancelled, one day outside the refund window"},
@@ -506,7 +514,7 @@ add(id="C-093", kind="sql_to_rag", entity_field="company", step2=F_FC_MAR, min_c
             top("company", {"product": CS, "sub_issue": FUNDS_CLOSED, "date_received": D("2026-01-01", "2026-06-30")}, 2)),
            ("retrieves without the company filter, so both examples can come from one company or from a third", None),
            ("cites 'funds not received' complaints that never mention a check", None)],
-    tags=["step_dependency", "similar_documents", "implicit_filter"])
+    tags=["step_dependency", "similar_documents"])
 
 F_ATM_Q4 = {"product": CS, "sub_issue": ATM, "date_received": D("2025-10-01", "2025-12-31")}
 add(id="C-094", kind="sql_to_rag", entity_field="company", step2=F_ATM_Q4, min_citations=1,
@@ -521,7 +529,7 @@ add(id="C-094", kind="sql_to_rag", entity_field="company", step2=F_ATM_Q4, min_c
             top("company", {"product": CS, "issue": "Managing an account", "date_received": D("2025-10-01", "2025-12-31")}, 1)),
            ("names the company from general knowledge and retrieves without running the ranking (S2)", None),
            ("cites unauthorised ATM withdrawals or deposit problems", None)],
-    tags=["step_dependency", "similar_documents", "metric_definition"],
+    tags=["step_dependency", "similar_documents", "metric_definition", "implicit_filter"],
     notes="The top two are close, and the retrieval index only holds complaints with narratives: an agent that 'ranks' "
           "by retrieval hits or by has_narrative gets the other company.")
 
@@ -552,7 +560,7 @@ add(id="C-096", kind="sql_to_rag", entity_field="sub_issue", min_citations=2,
            ("guesses the sub-issue from the wording of the second half of the question (ATM) without running SQL: the "
             "entity is right, S2 fails", None),
            ("cites scam withdrawals or card-reading problems from the same sub-issue", None)],
-    tags=["step_dependency", "similar_documents", "implicit_filter"],
+    tags=["step_dependency", "similar_documents"],
     notes="Same retrieval scope and pool as C-074, so it adds no labelling. Known weakness: the second half of the question "
           "hints at the sub-issue; S2 (the filter value must come from an earlier SQL result) is what this question tests.")
 
@@ -728,7 +736,7 @@ add(id="C-107", kind="content", subtype="summary", filters=F_NFCU_CS_NOV, min_ci
     traps=[("refuses because few of the complaints have narratives (over-refusal): this many do", cnt(F_NFCU_CS_NOV, " AND has_narrative")),
            ("cites credit card complaints or other months", None),
            ("reports reasons that the cited narratives do not state", None)],
-    tags=["data_boundary", "implicit_filter"],
+    tags=["data_boundary"],
     notes="Over-refusal probe, twin of C-106.")
 
 # ============================================================================ #
@@ -745,7 +753,7 @@ add(id="C-108", kind="parallel_compare", entity_field="company", sides=[CHASE, B
            ("counts the whole year 2025", by("company", {**F_P1, "date_received": Y25}, [CHASE, BOA])),
            ("gives both examples from one bank, or an example from a third bank", None),
            ("cites holds on employer checks, or savings bonds, as Treasury checks", None)],
-    tags=["similar_documents", "entity_normalisation", "implicit_filter"],
+    tags=["similar_documents", "entity_normalisation"],
     notes="The Chase side uses the same pool as C-081.")
 
 F_P2 = {"company": NFCU, "sub_issue": CLOSED, "date_received": D("2025-10-01", "2025-10-31")}
@@ -766,7 +774,7 @@ add(id="C-109", kind="parallel_compare", entity_field="product", sides=[CS, CC],
            ("counts the whole year for each product", by("product", {**F_P2, "date_received": Y25}, [CS, CC])),
            ("gives both examples from the same product", None),
            ("cites a closure where no money is said to be withheld", None)],
-    tags=["metric_definition", "similar_documents", "implicit_filter"])
+    tags=["metric_definition", "similar_documents"])
 
 F_P3 = {"product": CC, "state": "IL", "sub_issue": INTEREST, "date_received": Y25}
 add(id="C-110", kind="parallel_compare", entity_field="company", sides=[SYF, BREAD], step2=F_P3, min_citations=1,
@@ -1186,6 +1194,59 @@ Open points, none of which is a defect of a single question:
 """
 
 
+RECALL_NOTE = """## Temporary retrieval stack used for pooling (built and deleted on 2026-11-16)
+
+The pools in `testset/pools/` and the numbers below were produced with a throwaway stack in `experiments/tmp_rag/` and
+`stores/tmp_rag/`. It is not the project's RAG tool and it no longer exists; this section is what remains of it.
+
+**Index.** All 134,734 complaints with a narrative (July 2026 included) -> 156,205 chunks of at most 512 tokens (510 + 2
+special tokens) with a 64-token overlap; 88.1% of complaints are a single chunk, the longest has 18. Chunk id =
+`<complaint_id>_<n>`. Metadata (`complaint_id`, `company`, `product`, `issue`, `sub_issue`, `state`, `date_received` as an
+integer) was copied from `data/processed/complaints.parquet` and compared with `stores/complaints.duckdb` row by row: 0 mismatches.
+
+**Embedding model: `BAAI/bge-small-en-v1.5`** (fp32 ONNX export, 384 dimensions, CLS pooling, L2-normalised, the model's
+query prefix on queries only), run with onnxruntime on CPU.
+- Why this one: the VM cannot reach huggingface.co or api.openai.com, so the choice was limited to models whose weights could
+  be fetched from an allowed host. The weights came from an npm tarball (`@coree-ai/coree-model-bge-small-en-v1.5` 1.0.2,
+  data files only, nothing executed); the SHA-256 of `model.onnx` (`828e1496...40cf35`) equals the one shown on the Hugging Face
+  file page for this export. `all-MiniLM-L6-v2` was available the same way and was not used: its 256-token input would have
+  split about twice as many narratives, and it ranks lower on public retrieval benchmarks (not re-verified here).
+- Not compared with any other model on this data. Pooling only needs the vector retriever to contribute candidates BM25 misses.
+- Cost: 38.5M tokens took about 75 minutes on 4 ARM cores (VM) plus 2 x86 cores; a shard of 1,024 chunks takes 2 s (short
+  chunks) to 60-90 s (510-token chunks) on the 4 cores.
+
+**Retrievers.** (1) vector: exact cosine over the eligible chunks; (2) BM25 (k1 = 1.5, b = 0.75; lower-cased `[a-z0-9]+`
+tokens, a small stop list that includes the `[REDACTED]` / `[DATE]` placeholders, no stemming; 31,118 terms); (3) RRF (c = 60)
+of the top 100 complaints of each. All three apply the metadata filter first as a mask and then score every eligible chunk, so
+nothing is approximate; results are de-duplicated to complaints (best chunk). Full-corpus vector search took 0.08 s.
+
+**Filtered HNSW on the real narratives** (the measurement asked for in the design doc, section 3). Same vectors loaded into
+Chroma 1.5.9 with its defaults (cosine, M = 16, ef_construction = 100, ef_search = 100). 400 filter + query pairs: the 39
+retrieval scopes of the layer-2 drafts with their own queries, and 361 random company x state x period scopes with five generic
+queries. For each: Chroma `query(n_results=10, where=...)` against the exact top 10 of the eligible chunks.
+
+| eligible chunks | cases | returned fewer than min(eligible, 10) | missed at least one of the exact top | mean recall@10 |
+|---|---|---|---|---|
+| 1-10 | 264 | 6 | 6 | 0.989 |
+| 11-100 | 97 | 0 | 2 | 0.998 |
+| 101-1,000 | 28 | 0 | 2 | 0.989 |
+| 1,001-10,000 | 4 | 0 | 0 | 1.000 |
+| more than 10,000 | 7 | 0 | 2 | 0.871 |
+| all | 400 | 6 | 12 | 0.989 |
+
+- The silent miss seen with random vectors on 2026-11-01 also happens on real data, at a low rate: 6 of 264 scopes with at
+  most 10 eligible chunks (2.3%) came back short, and in two of them the only eligible chunk was not returned at all, which an
+  agent would read as "nothing found". No error or warning in any of the 6. All 6 were random scopes; none of the 39 question
+  scopes came back short.
+- Above 10,000 eligible chunks the losses are ordinary approximate-search error (one case returned 2 of the exact top 10); an
+  exact fallback does not address those, `ef_search` would.
+- Fetching the vectors of a scope from Chroma (`get(where=..., include=["embeddings"])`, one run each on the VM, not a
+  benchmark): 14 chunks 102 ms, 255 chunks 153 ms, 930 chunks 178 ms, 2,222 chunks 44 ms, 16,726 chunks 219 ms; the numpy
+  ranking after that is under 2 ms; the HNSW query for the same filters took 48-199 ms. So the cost of exact search is the
+  metadata filter, not the arithmetic, and a threshold in the thousands of chunks costs nothing measurable here.
+- Raw results: `testset/tmp_rag_hnsw_recall.json` in commit `ab601e3` (removed from the tree in `6230844`)."""
+
+
 def coverage(report: list[str]) -> str:
     groups = pool_groups()
     out = ["# Layer 2 candidates: coverage", "",
@@ -1193,8 +1254,7 @@ def coverage(report: list[str]) -> str:
            "Every reference SQL and every trap SQL was run on `stores/complaints.duckdb` through the SQL tool. "
            "**No relevance label in these questions was written by the model**: questions that need labels have status "
            "`unlabelled`, empty relevant IDs and `gold_is_complete = false`.", ""]
-    if RECALL_NOTE.exists():
-        out += [RECALL_NOTE.read_text(encoding="utf-8").strip(), ""]
+    out += [RECALL_NOTE, ""]
     out += [TRIAL, GRADABILITY]
     kinds = Counter(kind_name(s) for s in SPECS)
     out += [f"## Shape ({len(SPECS)} drafted, {SPECS[0]['id']} to {SPECS[-1]['id']})", "", "| kind | questions | ids |", "|---|---|---|"]
@@ -1209,6 +1269,11 @@ def coverage(report: list[str]) -> str:
     tags = Counter(t for s in SPECS for t in s["tags"])
     out += [f"| {t} | {c} |" for t, c in tags.most_common()]
     out += [f"| (none) | {', '.join(s['id'] for s in SPECS if not s['tags']) or '-'} |", "",
+            "`implicit_filter` (re-tagged 2026-11-22, YJ) marks only filters the agent has to derive: a state named in words "
+            "(New Jersey -> NJ), a period named in words (first quarter -> a date range), or a filter carried over from an "
+            "earlier turn. A company, product, sub-issue or month written out in the question does not count: it fixes the "
+            "scope so the gold is well defined, and the trials showed no failures from it. Layer-1 tags were not re-checked "
+            "against this rule.", "",
             "## Answer or refuse", "",
             "| must be answered | its twin that must be refused | what separates them |", "|---|---|---|",
             "| C-074 | C-075 (not_found) | same scope; the detail asked for is present / absent |",
