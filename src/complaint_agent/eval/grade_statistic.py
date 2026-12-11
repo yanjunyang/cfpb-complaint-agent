@@ -24,22 +24,11 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from complaint_agent.eval.testset_schema import StatisticQuestion
 from complaint_agent.eval.trace_schema import TraceRecord
+from complaint_agent.eval.taxonomy import SUBTYPE_TO_CATEGORY
 
 AnswerType = Literal["number", "ratio", "entity", "ranked_list"]
 
-# failure_subtype -> failure_category (main taxonomy, design §6: first match wins)
-CATEGORY: dict[str, int] = {
-    "runtime_error": 1,     # run_error set, or no final output (crash, invalid output, iteration cap)
-    "over_refusal": 3,      # refused a question that has an answer
-    "tool_selection": 4,    # tools were called, but not SQL
-    "sql_execution": 6,     # every SQL call errored
-    "sql_truncated": 6,     # failed, gold not in cells, and some successful call was truncated
-    "sql_semantic": 6,      # answer is a cell, gold is not: the SQL computed the wrong thing
-    "transcription": 8,     # gold is a cell, answer is a different cell: read the wrong cell
-    "ungrounded": 8,        # answer is not any cell (computed by the LLM, copied from context, missing)
-    "fabrication": 9,       # no tool called at all
-}
-FailureSubtype = Literal[tuple(CATEGORY)]
+FailureSubtype = Literal[tuple(SUBTYPE_TO_CATEGORY)]
 
 
 class GradeResult(BaseModel):
@@ -55,7 +44,7 @@ class GradeResult(BaseModel):
     def _consistent(self):
         if self.passed != (self.failure_subtype is None):
             raise ValueError("passed must be True exactly when there is no failure_subtype")
-        expected = CATEGORY.get(self.failure_subtype) if self.failure_subtype else None
+        expected = SUBTYPE_TO_CATEGORY.get(self.failure_subtype) if self.failure_subtype else None
         if self.failure_category != expected:
             raise ValueError(f"failure_category must be {expected} for {self.failure_subtype}")
         return self
@@ -66,7 +55,7 @@ class GradeResult(BaseModel):
 
     @classmethod
     def fail(cls, qid: str, subtype: str, diagnostics: dict[str, Any]) -> "GradeResult":
-        return cls(qid=qid, passed=False, failure_category=CATEGORY[subtype],
+        return cls(qid=qid, passed=False, failure_category=SUBTYPE_TO_CATEGORY[subtype],
                    failure_subtype=subtype, diagnostics=diagnostics)
 
 

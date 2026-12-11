@@ -9,10 +9,6 @@ from different question types can be added up into one failure table.
   * Each category maps to one kind of fix. Finer detail (which fix inside a category, e.g.
     truncated vs semantic SQL error) is a grader's failure_subtype, mapped back to a number here.
   * English only (the repo is public); the Chinese names live in the design doc.
-
-Status (2026-11-02): only the categories live here. The subtype -> category mapping is still
-`CATEGORY` in grade_statistic.py; it moves here as SUBTYPE_TO_CATEGORY when the refusal grader
-is written (the first time two graders share subtypes such as runtime_error / over_refusal).
 """
 from __future__ import annotations
 
@@ -29,6 +25,20 @@ FAILURE_CATEGORIES: dict[int, tuple[str, str]] = {
     9: ("fabrication",     "Answered without calling any tool."),
 }
 
+# failure_subtype -> failure_category
+SUBTYPE_TO_CATEGORY: dict[str, int] = {
+    "runtime_error": 1,     # run_error set, or no final output (crash, invalid output, iteration cap)
+    "over_refusal": 3,      # refused a question that has an answer
+    "missed_refusal": 3,    # refused is not true for a refusal question
+    "answer_after_refusal": 3, # refused = true and answer_value is not null
+    "tool_selection": 4,    # tools were called, but not SQL
+    "sql_execution": 6,     # every SQL call errored
+    "sql_truncated": 6,     # failed, gold not in cells, and some successful call was truncated
+    "sql_semantic": 6,      # answer is a cell, gold is not: the SQL computed the wrong thing
+    "transcription": 8,     # gold is a cell, answer is a different cell: read the wrong cell
+    "ungrounded": 8,        # answer is not any cell (computed by the LLM, copied from context, missing)
+    "fabrication": 9,       # no tool called at all
+}
 
 def category_key(n: int) -> str:
     """6 -> 'sql_error'. Raises KeyError for an unknown number."""
