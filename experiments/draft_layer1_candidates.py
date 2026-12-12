@@ -854,6 +854,10 @@ def show(v) -> str:
 
 
 def main(write: bool) -> int:
+    if write and any(json.loads(line).get("status") == "frozen"
+                     for line in CANDIDATES.read_text(encoding="utf-8").splitlines() if line.strip()):
+        raise SystemExit("layer 1 is frozen (testset/split_layer1.json); fix objective errors by hand "
+                         "and record them in testset/CHANGELOG.md")
     con = open_readonly(DB)
     problems: list[str] = []
 

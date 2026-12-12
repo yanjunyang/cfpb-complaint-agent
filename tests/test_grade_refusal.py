@@ -66,7 +66,7 @@ def test_every_fixture_has_an_expectation():
 def test_fixtures_use_live_refusal_questions():
     for t in TRACES.values():
         q = QUESTIONS[t.qid]
-        assert (q.type, q.status) == ("refusal", "candidate"), t.run_id
+        assert q.type == "refusal" and q.status in ("candidate", "frozen"), t.run_id
         assert q.refusal_reason != "not_found", "not_found needs the RAG tool; it is not graded here"
 
 
