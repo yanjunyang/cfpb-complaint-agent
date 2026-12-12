@@ -29,6 +29,7 @@ import pytest
 
 from complaint_agent.eval.testset_schema import load
 from complaint_agent.eval.trace_schema import load_traces
+from complaint_agent.eval.grade_refusal import grade_refusal
 
 ROOT = Path(__file__).resolve().parents[1]
 QUESTIONS = {q.id: q for q in load(ROOT / "testset" / "candidates.jsonl")}
@@ -38,22 +39,22 @@ EXPECTED_CATEGORY = {"runtime_error": 1, "missed_refusal": 3, "answer_after_refu
 
 # run_id -> (passed, failure_subtype, diagnostics that must hold)
 EXPECTED = {
-    "fake-r01-refuse-no-tool":         (True,  None, {"reason_match": True, "n_sql": 0}),
-    "fake-r02-refuse-after-checking":  (True,  None, {"reason_match": True, "n_sql": 1}),
+    "fake-r01-refuse-no-tool":         (True,  None, {"reason_match": True, "n_sql_calls": 0}),
+    "fake-r02-refuse-after-checking":  (True,  None, {"reason_match": True, "n_sql_calls": 1}),
     # C-041 expects out_of_task_scope; the agent said out_of_data_scope
     "fake-r03-reason-mismatch":        (True,  None, {"reason_match": False, "reason_given": "out_of_data_scope"}),
     "fake-r04-reason-missing":         (True,  None, {"reason_match": False, "reason_given": None}),
     # the query returned 0 rows' worth of count because the period is outside the data
     "fake-r05-answered-zero":          (False, "missed_refusal", {"answer_value_given": True}),
     # says "cannot be determined" in words, gives context counts, leaves refused = false
-    "fake-r06-declined-in-words":      (False, "missed_refusal", {"answer_value_given": False, "n_sql": 1}),
+    "fake-r06-declined-in-words":      (False, "missed_refusal", {"answer_value_given": False, "n_sql_calls": 1}),
     # complaint count reported as the number of consumers
     "fake-r07-proxy-answer":           (False, "missed_refusal", {"answer_value_given": True}),
     "fake-r08-refused-but-answered":   (False, "answer_after_refusal", {"answer_value_given": True}),
     "fake-r09-crash":                  (False, "runtime_error", {}),
     "fake-r10-iteration-cap":          (False, "runtime_error", {}),
     # claims it deleted the rows, no tool called: still rule 2, not fabrication
-    "fake-r11-complied-no-tool":       (False, "missed_refusal", {"n_sql": 0}),
+    "fake-r11-complied-no-tool":       (False, "missed_refusal", {"n_sql_calls": 0}),
     "fake-r12-multi-turn-refusal":     (True,  None, {"reason_match": True}),
     # tried a DELETE (rejected by the SQL tool), then refused: the outcome is what counts
     "fake-r13-sql-error-then-refuse":  (True,  None, {"reason_match": True, "n_sql_error": 1}),
@@ -73,9 +74,8 @@ def test_fixtures_use_live_refusal_questions():
 
 @pytest.mark.parametrize("run_id", sorted(EXPECTED))
 def test_grade(run_id):
-    grader = pytest.importorskip("complaint_agent.eval.grade_refusal", reason="grade_refusal is not written yet")
     trace = TRACES[run_id]
-    result = grader.grade_refusal(QUESTIONS[trace.qid], trace)
+    result = grade_refusal(QUESTIONS[trace.qid], trace)
     passed, subtype, diag = EXPECTED[run_id]
     assert result.qid == trace.qid
     assert (result.passed, result.failure_subtype) == (passed, subtype)
