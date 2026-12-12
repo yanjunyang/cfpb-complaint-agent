@@ -1,4 +1,4 @@
-"""Spec for the SQL-side refusal grader (not written yet): grade_refusal(question, trace) -> GradeResult.
+"""Spec for the SQL-side refusal grader: grade_refusal(question, trace) -> GradeResult.
 
 Fake traces: tests/fixtures/fake_traces_refusal.jsonl, one per branch (run_id says which).
 Questions are real refusal candidates from testset/candidates.jsonl.
@@ -15,12 +15,10 @@ Rules (design doc section 6, R1-R2; the refused-flag rule was decided on 2026-11
   any tool is fine too. So "fabrication" (answered without a tool) never applies here: rule 2
   comes first.
 
-TO CONFIRM (YJ): the design doc says an answer after a refusal "counts as fabrication". This spec
-puts it in category 3 instead, because taxonomy.py defines 9 as "answered without calling any
-tool" and the fix is the same as for rule 2 (the refusal contract in the prompt). Change
-EXPECTED_CATEGORY below if you keep it as 9.
+Rule 3 is category 3, not fabrication (9): taxonomy.py defines 9 as "answered without calling any
+tool", and the fix is the same as for rule 2 (the refusal contract in the prompt). YJ, 2026-12-06.
 
-EXPECTED is the spec: review each row, then implement grade_refusal() until all pass.
+EXPECTED is the spec: one row per fixture.
 R3 (refusing an answerable question) is already graded by grade_statistic as over_refusal.
 """
 from pathlib import Path

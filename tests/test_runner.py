@@ -72,9 +72,9 @@ def test_shipped_price_file_covers_the_agent_model():
 
 def test_select_questions():
     assert [q.id for q in runner.select_questions(ALL_QUESTIONS, ["C-005", "C-004"])] == ["C-004", "C-005"]  # file order
-    assert all(q.type in runner.GRADERS for q in runner.select_questions(ALL_QUESTIONS, None))
+    assert all(runner.is_gradable(q) for q in runner.select_questions(ALL_QUESTIONS, None))
     with pytest.raises(ValueError, match="no grader yet"):
-        runner.select_questions(ALL_QUESTIONS, ["C-003"])          # a refusal question: not gradable yet
+        runner.select_questions(ALL_QUESTIONS, ["C-003"])          # a not_found refusal: needs the RAG tool
     with pytest.raises(ValueError, match="unknown"):
         runner.select_questions(ALL_QUESTIONS, ["C-999"])
 

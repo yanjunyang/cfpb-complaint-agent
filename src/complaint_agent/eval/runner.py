@@ -42,6 +42,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Callable
 
+from complaint_agent.eval.grade_refusal import grade_refusal
 from complaint_agent.eval.grade_statistic import GradeResult, grade_statistic
 from complaint_agent.eval.taxonomy import FAILURE_CATEGORIES, category_key
 from complaint_agent.eval.testset_schema import agent_view, load
@@ -56,7 +57,17 @@ RUNS = ROOT / "runs"
 # either vanish from n or be counted as something it is not.
 GRADERS: dict[str, Callable[[Any, TraceRecord], GradeResult]] = {
     "statistic": grade_statistic,
+    "refusal": grade_refusal,
 }
+
+
+def is_gradable(q) -> bool:
+    """A grader exists for this question. not_found refusals need the RAG tool and content-side
+    grading (design §6), so they stay ungradable even though "refusal" is registered."""
+    if q.type == "refusal" and q.refusal_reason == "not_found":
+        return False
+    return q.type in GRADERS
+
 
 WARMUP_QUESTION = "How many rows does the complaints table have?"   # not a test-set question
 
@@ -152,12 +163,13 @@ def _append(path: Path, row: dict[str, Any]) -> None:
 def select_questions(questions: list[Any], ids: list[str] | None) -> list[Any]:
     """The questions to run, in file order. Without ids: every gradable, non-dropped question."""
     if ids is None:
-        return [q for q in questions if q.type in GRADERS and q.status != "dropped"]
+        return [q for q in questions if is_gradable(q) and q.status != "dropped"]
     by_id = {q.id: q for q in questions}
     unknown = [i for i in ids if i not in by_id]
     if unknown:
         raise ValueError(f"unknown question ids: {unknown}")
-    ungradable = [f"{i} ({by_id[i].type})" for i in ids if by_id[i].type not in GRADERS]
+    ungradable = [f"{i} ({by_id[i].type}{', not_found' if getattr(by_id[i], 'refusal_reason', None) == 'not_found' else ''})"
+                  for i in ids if not is_gradable(by_id[i])]
     if ungradable:
         raise ValueError(f"no grader yet for: {ungradable}. Gradable types: {sorted(GRADERS)}")
     return [q for q in questions if q.id in set(ids)]
