@@ -392,6 +392,25 @@ def build_report(run_dirs: list[Path], questions: list[Any], prices: dict[str, A
     }
 
 
+# What a blind-set report may contain (design §5 freeze rule 2): x/n per repeat (also by question type),
+# latency and cost. No failure categories, no diagnostics, no stability counts, no per-question rows.
+BLIND_SUMMARY_KEYS = ("n", "passed", "by_type", "latency_ms", "cost_usd", "llm_calls_mean")
+BLIND_REPORT_KEYS = ("generated_at", "n_questions", "repeats", "passed_per_repeat", "passed_range",
+                     "models_in_traces", "prices", "config_drift_between_repeats", "incomplete_runs")
+
+
+def blind_view(report: dict[str, Any]) -> dict[str, Any]:
+    """Drop everything but the totals, so the blind report on disk cannot show more than x/n either."""
+    def keep(summary: dict[str, Any]) -> dict[str, Any]:
+        return {k: summary[k] for k in BLIND_SUMMARY_KEYS}
+    out = {k: report[k] for k in BLIND_REPORT_KEYS}
+    out["blind"] = True
+    out["runs"] = [{"run_id": run["run_id"], "manifest": run["manifest"], "summary": keep(run["summary"])}
+                   for run in report["runs"]]
+    out["pooled"] = keep(report["pooled"])
+    return out
+
+
 def _fmt_ms(v: float | None) -> str:
     return "-" if v is None else f"{v / 1000:.1f}s"
 
@@ -402,6 +421,9 @@ def _fmt_usd(v: float | None) -> str:
 
 def render_markdown(report: dict[str, Any], per_question: bool = False) -> str:
     runs, n = report["runs"], report["n_questions"]
+    blind = report.get("blind", False)
+    if blind and per_question:
+        raise ValueError("per-question results are never shown for the blind set")
     out = [f"# Evaluation report ({report['generated_at']})", ""]
     first = runs[0]["manifest"]
     if first:
@@ -428,11 +450,28 @@ def render_markdown(report: dict[str, Any], per_question: bool = False) -> str:
         s = run["summary"]
         cells = [f"{s['by_type'][t]['passed']}/{s['by_type'][t]['n']}" if t in s["by_type"] else "-" for t in types]
         out.append(f"| {i} | " + " | ".join(cells) + f" | {s['passed']}/{s['n']} |")
-    st = report["stability"]
-    out += ["", f"Across repeats: {st['passed_every_repeat']} question(s) passed every time, "
-                f"{st['failed_every_repeat']} failed every time, {st['mixed']} had mixed outcomes.", ""]
+    if blind:
+        out += ["", "Blind set: only x/n is reported (failure categories, diagnostics and per-question "
+                    "results are left out by design).", ""]
+    else:
+        st = report["stability"]
+        out += ["", f"Across repeats: {st['passed_every_repeat']} question(s) passed every time, "
+                    f"{st['failed_every_repeat']} failed every time, {st['mixed']} had mixed outcomes.", ""]
+        out += _failure_section(report)
+    out += _latency_cost_section(report, n)
+    if blind:
+        return "\n".join(out)
+    out += _diagnostics_section(report)
+    if per_question:
+        out += ["## Per question (tuning set only)", "", "| question | passed |", "|---|---|"]
+        out += [f"| {qid} | {v}/{report['repeats']} |" for qid, v in report["per_question_passes"].items()]
+        out.append("")
+    return "\n".join(out)
 
-    out += ["## Failures by category", "",
+
+def _failure_section(report: dict[str, Any]) -> list[str]:
+    runs = report["runs"]
+    out = ["## Failures by category", "",
             "| category | " + " | ".join(f"repeat {i}" for i in range(1, len(runs) + 1)) + " |",
             "|---|" + "---|" * len(runs)]
     for number in FAILURE_CATEGORIES:
@@ -451,8 +490,12 @@ def render_markdown(report: dict[str, Any], per_question: bool = False) -> str:
         out += ["Category x question type, all repeats: "
                 + ", ".join(f"{category_key(int(k.split('|')[0]))} / {k.split('|')[1]} {v}" for k, v in cross.items()) + "."]
     out.append("")
+    return out
 
-    out += ["## Latency and cost", "",
+
+def _latency_cost_section(report: dict[str, Any], n: int) -> list[str]:
+    runs = report["runs"]
+    out = ["## Latency and cost", "",
             "| repeat | n | p50 | p95 | max | cost / question | cost total | LLM calls / question |",
             "|---|---|---|---|---|---|---|---|"]
     for label, s in [(str(i), run["summary"]) for i, run in enumerate(runs, 1)] + [("pooled", report["pooled"])]:
@@ -469,17 +512,16 @@ def render_markdown(report: dict[str, Any], per_question: bool = False) -> str:
     for model, entry in report["prices"].items():
         out.append(f"- Price for `{model}`: " + (f"{entry['usd_per_mtok']} USD per 1M tokens, {entry['tier']} tier, "
                    f"as of {entry['as_of']} ({entry['source']})." if entry else "**not in config/prices.json**; no cost computed."))
+    out.append("")
+    return out
+
+
+def _diagnostics_section(report: dict[str, Any]) -> list[str]:
     sc = report["pooled"]["sql_self_correction"]
-    out += ["", "## Diagnostics (do not affect pass / fail)", "",
+    return ["## Diagnostics (do not affect pass / fail)", "",
             f"- SQL self-correction, all repeats: {sc['corrected']}/{sc['with_error_or_empty']} question-runs "
             f"recovered after an error or an empty result ({sc['n_sql_error']} errors, {sc['n_sql_empty']} empty results).",
             f"- Correct number that was not a SQL cell (failed as ungrounded): {report['pooled']['ungrounded_but_correct']}.", ""]
-
-    if per_question:
-        out += ["## Per question (tuning set only)", "", "| question | passed |", "|---|---|"]
-        out += [f"| {qid} | {v}/{report['repeats']} |" for qid, v in report["per_question_passes"].items()]
-        out.append("")
-    return "\n".join(out)
 
 
 def _rank_from_slowest(k: int) -> str:
@@ -487,8 +529,10 @@ def _rank_from_slowest(k: int) -> str:
 
 
 def write_report(run_dirs: list[Path], questions: list[Any], prices: dict[str, Any], *,
-                 out_dir: Path, per_question: bool = False) -> tuple[dict[str, Any], str]:
+                 out_dir: Path, per_question: bool = False, blind: bool = False) -> tuple[dict[str, Any], str]:
     report = build_report(run_dirs, questions, prices)
+    if blind:
+        report = blind_view(report)
     markdown = render_markdown(report, per_question)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "report.json").write_text(json.dumps(report, indent=2) + "\n")
@@ -508,6 +552,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--questions", type=Path, default=QUESTIONS)
         p.add_argument("--prices", type=Path, default=PRICES)
         p.add_argument("--per-question", action="store_true", help="tuning set only, never the blind set")
+        p.add_argument("--blind", action="store_true",
+                       help="blind set: report and report.json hold only x/n, latency and cost")
     run_p, report_p = sub.choices["run"], sub.choices["report"]
     run_p.add_argument("--ids", nargs="+", help="question ids; default: every gradable question")
     run_p.add_argument("--repeats", type=int, default=3)
@@ -516,6 +562,8 @@ def main(argv: list[str] | None = None) -> int:
     report_p.add_argument("run_dirs", nargs="+", type=Path)
     report_p.add_argument("--out", type=Path, help="default: <first run dir>-report")
     args = parser.parse_args(argv)
+    if args.blind and args.per_question:
+        parser.error("--per-question is never used with --blind")
 
     questions = load(args.questions)
     prices = json.loads(args.prices.read_text())
@@ -529,7 +577,8 @@ def main(argv: list[str] | None = None) -> int:
     else:
         run_dirs = args.run_dirs
         out_dir = args.out or run_dirs[0].with_name(run_dirs[0].name + "-report")
-    _, markdown = write_report(run_dirs, questions, prices, out_dir=out_dir, per_question=args.per_question)
+    _, markdown = write_report(run_dirs, questions, prices, out_dir=out_dir,
+                                per_question=args.per_question, blind=args.blind)
     print(markdown)
     print(f"Written: {out_dir / 'report.md'}", file=sys.stderr)
     return 0

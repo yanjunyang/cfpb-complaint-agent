@@ -122,6 +122,25 @@ def test_report_puts_repeats_side_by_side(tmp_path):
     assert "| C-004 | 1/2 |" in runner.render_markdown(report, per_question=True)
 
 
+def test_blind_report_holds_only_totals_on_screen_and_on_disk(tmp_path):
+    a = make_run(tmp_path, "a", ["fake-01-correct", "fake-08-wrong-row"])
+    b = make_run(tmp_path, "b", ["fake-07-ilike-trap", "fake-08-wrong-row"])
+    report, markdown = runner.write_report([a, b], QUESTIONS, PRICES, out_dir=tmp_path / "out", blind=True)
+
+    assert "Passed per repeat: 1/2, 0/2 (range 0-1)" in markdown and "## Latency and cost" in markdown
+    for hidden in ("Failures by category", "synthesis_error", "Across repeats", "Diagnostics", "C-004"):
+        assert hidden not in markdown, hidden
+    on_disk = (tmp_path / "out" / "report.json").read_text()
+    # the manifest still lists which questions were run (that is the set, not a result)
+    for hidden in ("failure", "stability", "per_question", '"rows"', "sql_self_correction", "ungrounded"):
+        assert hidden not in on_disk, hidden
+    assert report["runs"][0]["summary"]["by_type"] == {"statistic": {"passed": 1, "n": 2}}
+    with pytest.raises(ValueError):
+        runner.render_markdown(report, per_question=True)
+    with pytest.raises(SystemExit):
+        runner.main(["report", str(a), "--blind", "--per-question"])
+
+
 def test_a_question_without_a_trace_line_is_a_runtime_error_not_a_smaller_n(tmp_path):
     run = make_run(tmp_path, "killed", ["fake-01-correct"], finished=False)          # C-005 never written
     report = runner.build_report([run], QUESTIONS, PRICES)
