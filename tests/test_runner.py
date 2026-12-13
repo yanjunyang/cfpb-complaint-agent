@@ -175,6 +175,59 @@ def test_report_flags_repeats_that_are_not_the_same_configuration(tmp_path):
     assert "**Not comparable:**" in runner.render_markdown(report)
 
 
+def test_report_flags_repeats_of_different_variants_and_names_old_runs(tmp_path):
+    a = make_run(tmp_path, "a", ["fake-01-correct", "fake-08-wrong-row"])                       # pre-variant manifest
+    b = make_run(tmp_path, "b", ["fake-01-correct", "fake-08-wrong-row"], config_variant="no-values")
+    report = runner.build_report([a, b], QUESTIONS, PRICES)
+    assert report["config_drift_between_repeats"] == ["config_variant"]
+    assert "variant `full (pre-variant)`" in runner.render_markdown(report)
+
+
+# --------------------------------------------------------------------------- #
+# Ablation variants (design §7)
+# --------------------------------------------------------------------------- #
+
+def test_full_variant_passes_nothing_to_the_agent():
+    assert runner.variant_kwargs("full") == {}            # same default path as the baseline runs
+
+
+def test_unknown_variant_fails():
+    with pytest.raises(ValueError, match="unknown variant"):
+        runner.variant_kwargs("no_values")
+
+
+def test_no_values_prompt_changes_only_the_values_claim():
+    prompt = (ROOT / "config" / "prompts" / "system.md").read_text(encoding="utf-8").strip()
+    out = runner.no_values_system_prompt(prompt)
+    before, after = prompt.splitlines(), out.splitlines()
+    assert len(before) == len(after)
+    assert [i for i, (x, y) in enumerate(zip(before, after)) if x != y] == [0]   # first line only
+    assert len(prompt) - len(out) == len(", the values")
+
+
+@pytest.mark.parametrize("prompt", ["The description lists the columns.",
+                                    "lists the columns, the values and the date range; " * 2])
+def test_no_values_prompt_refuses_unless_the_claim_occurs_once(prompt):
+    with pytest.raises(ValueError, match="exactly once"):
+        runner.no_values_system_prompt(prompt)
+
+
+@pytest.mark.skipif(not (ROOT / "stores" / "complaints.duckdb").exists(), reason="stores/complaints.duckdb not built")
+def test_no_values_variant_on_the_real_store():
+    from test_baseline_sha import BASELINE_SYSTEM_PROMPT_SHA256, BASELINE_TOOL_DESCRIPTION_SHA256, _sha
+
+    from complaint_agent.tools.sql_description import build_sql_tool_description
+    from complaint_agent.tools.sql_tool import MAX_ROWS
+    kw = runner.variant_kwargs("no-values")
+    try:
+        assert kw["sql_description"] == build_sql_tool_description(kw["con"], max_rows=MAX_ROWS, list_values=False)
+        assert _sha(kw["sql_description"]) != BASELINE_TOOL_DESCRIPTION_SHA256
+        assert _sha(kw["system_prompt"]) != BASELINE_SYSTEM_PROMPT_SHA256
+        assert "the values" not in kw["system_prompt"]
+    finally:
+        kw["con"].close()
+
+
 # --------------------------------------------------------------------------- #
 # run: the real loop on the scripted model
 # --------------------------------------------------------------------------- #
@@ -196,6 +249,7 @@ def test_run_eval_end_to_end_with_the_fake_model(tmp_path):
         assert [t.qid for t in traces] == ["C-004", "C-005"] and {t.run_id for t in traces} == {d.name}
         manifest = json.loads((d / "manifest.json").read_text())
         assert manifest["qids"] == ["C-004", "C-005"] and manifest["finished_at"]
+        assert manifest["config_variant"] == "full"          # the default
         assert manifest["questions_sha256"] == runner.sha256_file(questions_path)
         assert len((d / "timings.jsonl").read_text().splitlines()) == 2
     warmup = (tmp_path / "20261116-000000-t-report" / "warmup" / "trace.jsonl").read_text().splitlines()

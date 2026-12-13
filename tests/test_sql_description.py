@@ -129,6 +129,42 @@ def test_description_fills_rules(con):
     assert "{" not in d.split("Table complaints:")[0]   # no unformatted placeholder left in RULES
 
 
+# --------------------------------------------------------------------------- #
+# No-values variant (ablation, design §7): only the value listings and rule 3 go
+# --------------------------------------------------------------------------- #
+
+def test_no_values_drops_every_listing_and_rule_3(con):
+    d = build_sql_tool_description(con, max_rows=MAX_ROWS, list_values=False)
+    assert "Values of" not in d
+    assert "product =" not in d and "sub_issue:" not in d
+    for v in ['"Getting a credit card"', '"Application denied"', '"Store credit card"', '"Web"', '"In progress"']:
+        assert v not in d                                # JSON-quoted values only appear in listings
+    assert sd.LISTED_VALUES_RULE.strip()[3:] not in d    # rule 3 text, without its number
+
+
+def test_no_values_keeps_everything_else(con):
+    full = build_sql_tool_description(con, max_rows=MAX_ROWS)
+    d = build_sql_tool_description(con, max_rows=MAX_ROWS, list_values=False)
+    for line in schema_lines(con):                       # every column line, docs unchanged
+        assert line in d
+    assert "company = '<exact name>'" in d               # rule 2 (company lookup) stays
+    assert "2025-01-01 to 2026-08-31" in d and f"capped at {MAX_ROWS} rows" in d
+    # the only differences from full: listings gone, rule 3 gone, rules 4-6 renumbered
+    assert d == full.split("\n\nValues of product")[0].replace(sd.LISTED_VALUES_RULE, "") \
+        .replace("\n4. ", "\n3. ").replace("\n5. ", "\n4. ").replace("\n6. ", "\n5. ")
+
+
+def test_no_values_rules_numbered_1_to_5(con):
+    d = build_sql_tool_description(con, max_rows=MAX_ROWS, list_values=False)
+    numbers = [line.split(".")[0] for line in d.split("Table complaints:")[0].splitlines()
+               if line[:1].isdigit()]
+    assert numbers == ["1", "2", "3", "4", "5"]
+
+
+def test_full_rules_unchanged():
+    assert sd.rules_text() is sd.RULES and sd.rules_text(list_values=True) is sd.RULES
+
+
 @pytest.mark.skipif(not STORE.exists(), reason="stores/complaints.duckdb not built")
 def test_real_store_every_product_issue_pair_listed():
     c = open_readonly(STORE)
@@ -145,3 +181,16 @@ def test_real_store_every_product_issue_pair_listed():
         assert f'"{s}"' in d
     assert "company:" not in d                          # 909 companies: looked up by rule 2, never listed
     assert len(d) < 12_000                              # sent on every LLM call; review before it grows
+
+
+@pytest.mark.skipif(not STORE.exists(), reason="stores/complaints.duckdb not built")
+def test_real_store_no_values_lists_nothing():
+    c = open_readonly(STORE)
+    try:
+        d = build_sql_tool_description(c, max_rows=MAX_ROWS, list_values=False)
+        sub_issues = c.execute("SELECT DISTINCT sub_issue FROM complaints WHERE sub_issue IS NOT NULL").fetchall()
+    finally:
+        c.close()
+    for (s,) in sub_issues:
+        assert f'"{s}"' not in d
+    assert len(d) < 3_000                               # ~2.6k: rules + schema only

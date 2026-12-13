@@ -11,6 +11,7 @@ Two steps, kept apart on purpose:
           It never calls a model, so a report can be rebuilt after a grader or a price changes.
 
     uv run python -m complaint_agent.eval.runner run --ids C-004 C-005 --repeats 3 --label smoke
+    uv run python -m complaint_agent.eval.runner run --variant no-values --ids ... --label l1-tuning-novalues
     uv run python -m complaint_agent.eval.runner report runs/<run_id> [runs/<run_id> ...]
 
 Rules (project design §6):
@@ -59,6 +60,38 @@ GRADERS: dict[str, Callable[[Any, TraceRecord], GradeResult]] = {
     "statistic": grade_statistic,
     "refusal": grade_refusal,
 }
+
+# Configurations for ablations (design §7). "full" is the layer-1 baseline: nothing is passed to the
+# agent, so it takes the same default path as the 2026-12-12 runs (tests/test_baseline_sha.py).
+# "no-values": the SQL tool description lists no values, and the system prompt no longer says it does.
+VARIANTS = ("full", "no-values")
+PROMPT_LISTS_VALUES = "lists the columns, the values and the date range"
+PROMPT_LISTS_NO_VALUES = "lists the columns and the date range"
+
+
+def no_values_system_prompt(prompt: str) -> str:
+    """The system prompt without its claim that the tool description lists values. One change only."""
+    if prompt.count(PROMPT_LISTS_VALUES) != 1:
+        raise ValueError(f"{PROMPT_LISTS_VALUES!r} must occur exactly once in the system prompt")
+    return prompt.replace(PROMPT_LISTS_VALUES, PROMPT_LISTS_NO_VALUES)
+
+
+def variant_kwargs(variant: str, store: Path | None = None) -> dict[str, Any]:
+    """Keyword arguments for cfpb_Agent that make one configuration. "full" passes none."""
+    if variant not in VARIANTS:
+        raise ValueError(f"unknown variant {variant!r}; expected one of {VARIANTS}")
+    if variant == "full":
+        return {}
+    from complaint_agent.agent.agent import STORE, SYSTEM_PROMPT       # imports ChatOpenAI; report does not need it
+    from complaint_agent.tools.sql_description import build_sql_tool_description
+    from complaint_agent.tools.sql_tool import MAX_ROWS, open_readonly
+    con = open_readonly(store or STORE)
+    return {
+        "con": con,
+        "sql_description": build_sql_tool_description(con, max_rows=MAX_ROWS, list_values=False),
+        # read and stripped exactly as cfpb_Agent reads it when no prompt is passed
+        "system_prompt": no_values_system_prompt(SYSTEM_PROMPT.read_text(encoding="utf-8").strip()),
+    }
 
 
 def is_gradable(q) -> bool:
@@ -186,6 +219,7 @@ def run_eval(
     warmup: bool = True,
     questions_path: Path | None = None,
     store_path: Path | None = None,
+    variant: str = "full",
 ) -> list[Path]:
     """Run every question `repeats` times, one question at a time. Returns the run directories.
 
@@ -229,6 +263,7 @@ def run_eval(
             "requested_model": agent.model,
             "reasoning_effort": agent.reasoning_effort,
             "llm_call_cap": agent.llm_call_cap,
+            "config_variant": variant,                    # the shas below are the proof; this is the readable name
             "warmup": warmup,
             "git_commit": _git("rev-parse", "HEAD"),
             "git_dirty": _git_dirty(),
@@ -366,7 +401,7 @@ def build_report(run_dirs: list[Path], questions: list[Any], prices: dict[str, A
             passes[r["qid"]] += r["passed"]
     n_runs = len(runs)
     scores = [sum(r["passed"] for r in run["rows"]) for run in runs]
-    comparable = ["requested_model", "reasoning_effort", "llm_call_cap", "git_commit", "git_dirty",
+    comparable = ["requested_model", "reasoning_effort", "llm_call_cap", "config_variant", "git_commit", "git_dirty",
                   "questions_sha256", "store_sha256", "tool_description_sha256", "system_prompt_sha256"]
     drift = [k for k in comparable if len({json.dumps(run["manifest"].get(k)) for run in runs}) > 1]
     models = sorted({r["model"] for run in runs for r in run["rows"] if r["model"]})
@@ -429,6 +464,7 @@ def render_markdown(report: dict[str, Any], per_question: bool = False) -> str:
     if first:
         out += [f"Configuration: model `{first.get('requested_model')}`, reasoning effort "
                 f"`{first.get('reasoning_effort')}`, LLM-call cap {first.get('llm_call_cap')}, "
+                f"variant `{first.get('config_variant', 'full (pre-variant)')}`, "
                 f"commit `{(first.get('git_commit') or 'unknown')[:7]}`"
                 f"{' (uncommitted changes)' if first.get('git_dirty') else ''}.", ""]
     for warning, text in [
@@ -559,6 +595,8 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--repeats", type=int, default=3)
     run_p.add_argument("--label", default="eval", help="short name for this configuration")
     run_p.add_argument("--no-warmup", action="store_true")
+    run_p.add_argument("--variant", choices=VARIANTS, default="full",
+                       help="configuration (design §7 ablation); default: the layer-1 baseline")
     report_p.add_argument("run_dirs", nargs="+", type=Path)
     report_p.add_argument("--out", type=Path, help="default: <first run dir>-report")
     args = parser.parse_args(argv)
@@ -570,8 +608,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         from complaint_agent.agent.agent import STORE, cfpb_Agent      # imports ChatOpenAI; report does not need it
         selected = select_questions(questions, args.ids)
-        run_dirs = run_eval(cfpb_Agent(), selected, repeats=args.repeats, label=args.label,
-                            warmup=not args.no_warmup, questions_path=args.questions, store_path=STORE)
+        run_dirs = run_eval(cfpb_Agent(**variant_kwargs(args.variant)), selected, repeats=args.repeats,
+                            label=args.label, warmup=not args.no_warmup, questions_path=args.questions,
+                            store_path=STORE, variant=args.variant)
         group = json.loads((run_dirs[0] / "manifest.json").read_text())["group"]
         out_dir = RUNS / f"{group}-report"
     else:

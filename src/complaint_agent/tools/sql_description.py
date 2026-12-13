@@ -13,6 +13,11 @@ Three parts:
                    - product -> issue -> sub_issue as one hierarchy (issue names are product-specific,
                      e.g. "Closing your account" vs "Closing an account");
                    - every other VARCHAR column with <= LIST_MAX distinct values, except NOT_LISTED.
+
+`list_values=False` builds the ablation variant "no-values" (design §7): no value listing at all (neither
+the hierarchy nor the low-cardinality columns) and no rule 3, which only refers to those listings. Rules
+and schema lines are otherwise identical. The default (full) text must stay byte-identical to the one the
+layer-1 baseline ran with: tests/test_baseline_sha.py checks its sha256.
 """
 
 from __future__ import annotations
@@ -63,6 +68,24 @@ Rules:
 5. Data covers date_received {min_date} to {max_date}.
 6. If a query fails, the error text is returned to you: fix the query and try again.
 """
+
+
+# Rule 3 of RULES; it refers to the value listings, so the no-values variant drops it.
+LISTED_VALUES_RULE = "3. For columns whose values are listed below, filter with the exact listed value (=), not ILIKE.\n"
+
+
+def rules_text(list_values: bool = True) -> str:
+    """RULES, not yet formatted. Without value listings: rule 3 removed and rules 4-6 renumbered 3-5."""
+    if list_values:
+        return RULES
+    if RULES.count(LISTED_VALUES_RULE) != 1:
+        raise ValueError("rule 3 must occur exactly once in RULES")
+    out = RULES.replace(LISTED_VALUES_RULE, "")
+    for old, new in (("\n4. ", "\n3. "), ("\n5. ", "\n4. "), ("\n6. ", "\n5. ")):
+        if out.count(old) != 1:
+            raise ValueError(f"rule number {old.strip()!r} must occur exactly once in RULES")
+        out = out.replace(old, new)
+    return out
 
 
 def _q(con: duckdb.DuckDBPyConnection, sql: str) -> list[tuple]:
@@ -124,18 +147,24 @@ def value_lines(con: duckdb.DuckDBPyConnection, table: str = TABLE) -> list[str]
     return out
 
 
-def build_sql_tool_description(con: duckdb.DuckDBPyConnection, max_rows: int, table: str = TABLE) -> str:
-    """The full tool description. Call once at start-up with the agent's read-only connection."""
+def build_sql_tool_description(con: duckdb.DuckDBPyConnection, max_rows: int, table: str = TABLE, *,
+                               list_values: bool = True) -> str:
+    """The tool description. Call once at start-up with the agent's read-only connection.
+
+    list_values=False is the "no-values" ablation variant (see the module docstring)."""
     min_date, max_date = _q(con, f"SELECT MIN(date_received), MAX(date_received) FROM {table}")[0]
     parts = [
-        RULES.format(max_rows=max_rows, min_date=min_date, max_date=max_date),
+        rules_text(list_values).format(max_rows=max_rows, min_date=min_date, max_date=max_date),
         f"Table {table}:",
         *schema_lines(con, table), # unpack list
-        "",
-        "Values of product / issue / sub_issue (only these combinations occur):",
-        *hierarchy_lines(con, table),
-        "",
-        "Values of other low-cardinality columns:",
-        *value_lines(con, table),
     ]
+    if list_values:
+        parts += [
+            "",
+            "Values of product / issue / sub_issue (only these combinations occur):",
+            *hierarchy_lines(con, table),
+            "",
+            "Values of other low-cardinality columns:",
+            *value_lines(con, table),
+        ]
     return "\n".join(parts)
