@@ -1,0 +1,321 @@
+{
+  "generated_at": "2026-12-13T02:00:05+00:00",
+  "n_questions": 22,
+  "repeats": 3,
+  "passed_per_repeat": [
+    21,
+    22,
+    22
+  ],
+  "passed_range": [
+    21,
+    22
+  ],
+  "models_in_traces": [
+    "gpt-6.1-terra"
+  ],
+  "prices": {
+    "gpt-6.1-terra": {
+      "as_of": "2026-11-16",
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "tier": "standard",
+      "usd_per_mtok": {
+        "input": 1.0,
+        "cached_input": 0.05,
+        "cache_write": 1.25,
+        "output": 5.0
+      },
+      "notes": "Standard tier, 30-minute cache writes (the default). Prompts over 272K input tokens are billed at 2x input / 1.5x output; no run here comes close. Output tokens include reasoning tokens."
+    }
+  },
+  "config_drift_between_repeats": [],
+  "incomplete_runs": [],
+  "blind": true,
+  "runs": [
+    {
+      "run_id": "20261213-125122-l1-blind-novalues-r1-gpt-6.1-terra-low",
+      "manifest": {
+        "run_id": "20261213-125122-l1-blind-novalues-r1-gpt-6.1-terra-low",
+        "group": "20261213-125122-l1-blind-novalues",
+        "label": "l1-blind-novalues",
+        "repeat": 1,
+        "repeats": 3,
+        "started_at": "2026-12-13T01:51:28+00:00",
+        "finished_at": "2026-12-13T01:54:17+00:00",
+        "qids": [
+          "C-006",
+          "C-011",
+          "C-012",
+          "C-013",
+          "C-016",
+          "C-021",
+          "C-023",
+          "C-024",
+          "C-026",
+          "C-033",
+          "C-034",
+          "C-041",
+          "C-047",
+          "C-049",
+          "C-050",
+          "C-052",
+          "C-056",
+          "C-058",
+          "C-060",
+          "C-061",
+          "C-066",
+          "C-069"
+        ],
+        "requested_model": "gpt-6.1-terra",
+        "reasoning_effort": "low",
+        "llm_call_cap": 8,
+        "config_variant": "no-values",
+        "warmup": true,
+        "git_commit": "300d9b1feb7d1b8a541ad81b8e5100a75271e59d",
+        "git_dirty": false,
+        "questions_file": "/Users/yanjunyang/Documents/cfpb-complaint-agent/testset/candidates.jsonl",
+        "questions_sha256": "93a18ba561525701f2f7cc879a8d5fb8dfb9e44565d9ecfeab29c6d81d4d0c8b",
+        "store_sha256": "fd0935b7c13f03696c2d18511d99934585f4bf8d3cc652a0e2c759960f91e832",
+        "tool_description_sha256": "e3c6f75cba5aea09ca641b44c4e29d42b3dee47137e93f90273b97bbb68587e0",
+        "system_prompt_sha256": "4013e8a79620a418af7dda0003875ac50008ef2ea12a83b61ee27d310d148538",
+        "versions": {
+          "langgraph": "1.2.20",
+          "langchain-core": "1.7.6",
+          "langchain-openai": "1.7.4",
+          "duckdb": "1.5.6",
+          "pydantic": "2.14.1"
+        }
+      },
+      "summary": {
+        "n": 22,
+        "passed": 21,
+        "by_type": {
+          "refusal": {
+            "passed": 4,
+            "n": 4
+          },
+          "statistic": {
+            "passed": 17,
+            "n": 18
+          }
+        },
+        "latency_ms": {
+          "n": 22,
+          "p50": 8305,
+          "p95": 11732,
+          "max": 12231
+        },
+        "cost_usd": {
+          "n": 22,
+          "total": 0.07834025,
+          "mean": 0.0035609204545454546,
+          "max": 0.00501255,
+          "basis": {
+            "cache-aware": 22
+          }
+        },
+        "llm_calls_mean": 2.6818181818181817
+      }
+    },
+    {
+      "run_id": "20261213-125122-l1-blind-novalues-r2-gpt-6.1-terra-low",
+      "manifest": {
+        "run_id": "20261213-125122-l1-blind-novalues-r2-gpt-6.1-terra-low",
+        "group": "20261213-125122-l1-blind-novalues",
+        "label": "l1-blind-novalues",
+        "repeat": 2,
+        "repeats": 3,
+        "started_at": "2026-12-13T01:54:17+00:00",
+        "finished_at": "2026-12-13T01:57:06+00:00",
+        "qids": [
+          "C-006",
+          "C-011",
+          "C-012",
+          "C-013",
+          "C-016",
+          "C-021",
+          "C-023",
+          "C-024",
+          "C-026",
+          "C-033",
+          "C-034",
+          "C-041",
+          "C-047",
+          "C-049",
+          "C-050",
+          "C-052",
+          "C-056",
+          "C-058",
+          "C-060",
+          "C-061",
+          "C-066",
+          "C-069"
+        ],
+        "requested_model": "gpt-6.1-terra",
+        "reasoning_effort": "low",
+        "llm_call_cap": 8,
+        "config_variant": "no-values",
+        "warmup": true,
+        "git_commit": "300d9b1feb7d1b8a541ad81b8e5100a75271e59d",
+        "git_dirty": false,
+        "questions_file": "/Users/yanjunyang/Documents/cfpb-complaint-agent/testset/candidates.jsonl",
+        "questions_sha256": "93a18ba561525701f2f7cc879a8d5fb8dfb9e44565d9ecfeab29c6d81d4d0c8b",
+        "store_sha256": "fd0935b7c13f03696c2d18511d99934585f4bf8d3cc652a0e2c759960f91e832",
+        "tool_description_sha256": "e3c6f75cba5aea09ca641b44c4e29d42b3dee47137e93f90273b97bbb68587e0",
+        "system_prompt_sha256": "4013e8a79620a418af7dda0003875ac50008ef2ea12a83b61ee27d310d148538",
+        "versions": {
+          "langgraph": "1.2.20",
+          "langchain-core": "1.7.6",
+          "langchain-openai": "1.7.4",
+          "duckdb": "1.5.6",
+          "pydantic": "2.14.1"
+        }
+      },
+      "summary": {
+        "n": 22,
+        "passed": 22,
+        "by_type": {
+          "refusal": {
+            "passed": 4,
+            "n": 4
+          },
+          "statistic": {
+            "passed": 18,
+            "n": 18
+          }
+        },
+        "latency_ms": {
+          "n": 22,
+          "p50": 8611,
+          "p95": 11936,
+          "max": 12080
+        },
+        "cost_usd": {
+          "n": 22,
+          "total": 0.06558495,
+          "mean": 0.002981134090909091,
+          "max": 0.0047836499999999995,
+          "basis": {
+            "cache-aware": 22
+          }
+        },
+        "llm_calls_mean": 2.6363636363636362
+      }
+    },
+    {
+      "run_id": "20261213-125122-l1-blind-novalues-r3-gpt-6.1-terra-low",
+      "manifest": {
+        "run_id": "20261213-125122-l1-blind-novalues-r3-gpt-6.1-terra-low",
+        "group": "20261213-125122-l1-blind-novalues",
+        "label": "l1-blind-novalues",
+        "repeat": 3,
+        "repeats": 3,
+        "started_at": "2026-12-13T01:57:06+00:00",
+        "finished_at": "2026-12-13T02:00:05+00:00",
+        "qids": [
+          "C-006",
+          "C-011",
+          "C-012",
+          "C-013",
+          "C-016",
+          "C-021",
+          "C-023",
+          "C-024",
+          "C-026",
+          "C-033",
+          "C-034",
+          "C-041",
+          "C-047",
+          "C-049",
+          "C-050",
+          "C-052",
+          "C-056",
+          "C-058",
+          "C-060",
+          "C-061",
+          "C-066",
+          "C-069"
+        ],
+        "requested_model": "gpt-6.1-terra",
+        "reasoning_effort": "low",
+        "llm_call_cap": 8,
+        "config_variant": "no-values",
+        "warmup": true,
+        "git_commit": "300d9b1feb7d1b8a541ad81b8e5100a75271e59d",
+        "git_dirty": false,
+        "questions_file": "/Users/yanjunyang/Documents/cfpb-complaint-agent/testset/candidates.jsonl",
+        "questions_sha256": "93a18ba561525701f2f7cc879a8d5fb8dfb9e44565d9ecfeab29c6d81d4d0c8b",
+        "store_sha256": "fd0935b7c13f03696c2d18511d99934585f4bf8d3cc652a0e2c759960f91e832",
+        "tool_description_sha256": "e3c6f75cba5aea09ca641b44c4e29d42b3dee47137e93f90273b97bbb68587e0",
+        "system_prompt_sha256": "4013e8a79620a418af7dda0003875ac50008ef2ea12a83b61ee27d310d148538",
+        "versions": {
+          "langgraph": "1.2.20",
+          "langchain-core": "1.7.6",
+          "langchain-openai": "1.7.4",
+          "duckdb": "1.5.6",
+          "pydantic": "2.14.1"
+        }
+      },
+      "summary": {
+        "n": 22,
+        "passed": 22,
+        "by_type": {
+          "refusal": {
+            "passed": 4,
+            "n": 4
+          },
+          "statistic": {
+            "passed": 18,
+            "n": 18
+          }
+        },
+        "latency_ms": {
+          "n": 22,
+          "p50": 8498,
+          "p95": 13925,
+          "max": 13934
+        },
+        "cost_usd": {
+          "n": 22,
+          "total": 0.06520225,
+          "mean": 0.0029637386363636363,
+          "max": 0.00573905,
+          "basis": {
+            "cache-aware": 22
+          }
+        },
+        "llm_calls_mean": 2.8181818181818183
+      }
+    }
+  ],
+  "pooled": {
+    "n": 66,
+    "passed": 65,
+    "by_type": {
+      "refusal": {
+        "passed": 12,
+        "n": 12
+      },
+      "statistic": {
+        "passed": 53,
+        "n": 54
+      }
+    },
+    "latency_ms": {
+      "n": 66,
+      "p50": 8498,
+      "p95": 12231,
+      "max": 13934
+    },
+    "cost_usd": {
+      "n": 66,
+      "total": 0.20912745,
+      "mean": 0.0031685977272727273,
+      "max": 0.00573905,
+      "basis": {
+        "cache-aware": 66
+      }
+    },
+    "llm_calls_mean": 2.712121212121212
+  }
+}
