@@ -134,14 +134,34 @@ def pool_where(filters: dict) -> dict:
     return conds[0] if len(conds) == 1 else {"$and": conds}
 
 
+def get_paged(col, where: dict | None, include: list[str], page: int = GET_BATCH) -> dict:
+    """col.get in pages of `page` records. One get that returns embeddings or metadatas for more than
+    roughly 32k records fails inside Chroma with "too many SQL variables" (SQLite's limit); ids-only
+    gets are fine. Returns {"ids", "embeddings" (np.ndarray or None), "metadatas"} like col.get."""
+    ids, embs, metas, offset = [], [], [], 0
+    while True:
+        got = col.get(where=where, include=include, limit=page, offset=offset)
+        if not got["ids"]:
+            break
+        ids += got["ids"]
+        if "embeddings" in include:
+            embs.append(np.asarray(got["embeddings"], dtype=np.float32))
+        if "metadatas" in include:
+            metas += got["metadatas"]
+        if len(got["ids"]) < page:
+            break
+        offset += page
+    return {"ids": ids, "embeddings": np.vstack(embs) if embs else None, "metadatas": metas}
+
+
 def exact_top_complaints(col, where: dict, qvec: np.ndarray, k: int = 20) -> tuple[dict[str, int], int, float]:
     """Exact cosine over every eligible chunk, best chunk per complaint. -> ({complaint_id: rank}, n_eligible, ms)."""
     t0 = time.time()
-    got = col.get(where=where, include=["embeddings", "metadatas"])
+    got = get_paged(col, where, ["embeddings", "metadatas"])
     ms = (time.time() - t0) * 1000
     if not got["ids"]:
         return {}, 0, ms
-    sims = np.asarray(got["embeddings"], dtype=np.float32) @ qvec
+    sims = got["embeddings"] @ qvec
     best: dict[str, float] = {}
     for meta, s in zip(got["metadatas"], sims):
         c = meta["complaint_id"]

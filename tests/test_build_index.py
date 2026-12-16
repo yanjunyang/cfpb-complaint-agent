@@ -115,3 +115,16 @@ def test_real_embedder_shapes_and_query_prefix():
 def test_real_index_counts():
     col = b.open_collection()
     assert col.count() == b.EXPECTED_CHUNKS
+
+
+def test_get_paged_returns_everything_past_sqlite_limit():
+    """One col.get with embeddings for > ~32k records fails in Chroma ("too many SQL variables")."""
+    col = b.open_collection(client=chromadb.EphemeralClient())
+    n = 40_000
+    for s in range(0, n, 5_000):
+        col.add(ids=[f"{i}_0" for i in range(s, s + 5_000)], embeddings=[[1.0, 0.0]] * 5_000,
+                metadatas=[{"complaint_id": str(i), "product": "A" if i % 2 else "B"} for i in range(s, s + 5_000)])
+    got = b.get_paged(col, {"product": {"$eq": "A"}}, ["embeddings", "metadatas"])
+    assert len(got["ids"]) == len(set(got["ids"])) == 20_000
+    assert got["embeddings"].shape == (20_000, 2) and len(got["metadatas"]) == 20_000
+    assert b.get_paged(col, {"product": {"$eq": "C"}}, ["embeddings"])["ids"] == []
