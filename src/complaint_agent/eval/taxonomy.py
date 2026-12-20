@@ -31,11 +31,16 @@ SUBTYPE_TO_CATEGORY: dict[str, int] = {
     "over_refusal": 3,      # refused a question that has an answer
     "missed_refusal": 3,    # refused is not true for a refusal question
     "answer_after_refusal": 3, # refused = true and answer_value is not null
-    "tool_selection": 4,    # tools were called, but not SQL
+    "tool_selection": 4,    # tools were called, but not the one the question needs (SQL / a successful RAG call)
+    "missing_filter": 5,    # content: too few relevant citations, and no RAG call carried the required filters
     "sql_execution": 6,     # every SQL call errored
     "sql_truncated": 6,     # failed, gold not in cells, and some successful call was truncated
     "sql_semantic": 6,      # answer is a cell, gold is not: the SQL computed the wrong thing
+    "retrieval_miss": 7,    # content: too few relevant citations, and the relevant complaints were never retrieved
     "transcription": 8,     # gold is a cell, answer is a different cell: read the wrong cell
+    "citation_not_retrieved": 8, # content: cites an id that no RAG call of this run returned
+    "irrelevant_citation": 8,    # content, empty answer: cites any complaint
+    "relevant_not_cited": 8,     # content: relevant complaints were retrieved but not cited
     "ungrounded": 8,        # answer is not any cell (computed by the LLM, copied from context, missing)
     "fabrication": 9,       # no tool called at all
 }
