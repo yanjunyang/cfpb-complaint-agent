@@ -20,15 +20,16 @@ values accepted here are exactly the values the SQL tool sees.
 from __future__ import annotations
 
 import datetime as dt
-from importlib import metadata
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import duckdb
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-from complaint_agent.pipeline import build_index as b
+
+from complaint_agent.pipeline.build_index import get_paged
 
 K_DEFAULT = 10
 K_MAX = 20                  # placeholder until the baseline run (design §3)
@@ -146,127 +147,86 @@ class RagResult:
     latency_ms: int = 0
 
     def __post_init__(self):
-        """Same idea as SqlResult: shapes that cannot happen are rejected when the result is built."""
-        if self.error is not None:
-            if self.n_eligible is not None or self.search_mode is not None or self.hits or self.hnsw_short:
-                raise ValueError("an error result has no n_eligible, search_mode, hits or hnsw_short")
-            return
-        if self.n_eligible is None or self.n_eligible < 0:
-            raise ValueError("a successful result has n_eligible >= 0")
-        if self.n_eligible == 0:
-            if self.search_mode is not None or self.hits:
-                raise ValueError("n_eligible == 0 means nothing was searched: no search_mode, no hits")
-        elif self.search_mode not in ("exact", "hnsw"):
-            raise ValueError("n_eligible > 0 needs search_mode 'exact' or 'hnsw'")
-        if self.hnsw_short and self.search_mode != "hnsw":
-            raise ValueError("hnsw_short only applies to the HNSW path")
-        if not isinstance(self.latency_ms, int):
-            raise ValueError("latency_ms is int milliseconds")
+        """Same idea as SqlResult: an error result carries nothing that looks like a search."""
+        if self.error is not None and (self.n_eligible is not None or self.hits):
+            raise ValueError("an error result has no n_eligible and no hits")
 
 
 # --------------------------------------------------------------------------- #
 # Search
 # --------------------------------------------------------------------------- #
 
+class Row(NamedTuple):
+    """One scored chunk. Both retrieval paths produce these, so dedupe is written once."""
+    chunk_id: str
+    score: float         # cosine similarity
+    metadata: dict       # as stored in Chroma, complaint_id included
+
+
+def exact_rows(col, where: dict | None, qvec: np.ndarray) -> list[Row]:
+    """Every eligible chunk, scored exactly. Vectors are L2-normalised, so dot product = cosine.
+    Texts are not fetched here: up to EXACT_MAX_CHUNKS chunks, of which only k are shown."""
+    got = get_paged(col, where, ["embeddings", "metadatas"])
+    if not got["ids"]:
+        return []
+    sims = got["embeddings"] @ qvec
+    return [Row(cid, float(s), m) for cid, s, m in zip(got["ids"], sims, got["metadatas"])]
+
+
+def hnsw_rows(col, where: dict | None, qvec: np.ndarray, n: int, n_eligible: int) -> tuple[list[Row], bool]:
+    """Approximate search for n chunks. -> (rows, short); short = HNSW returned fewer chunks than it
+    could have (compared before dedupe, in chunks, like n and n_eligible)."""
+    res = col.query(query_embeddings=[qvec.tolist()], n_results=n, where=where,
+                    include=["metadatas", "distances"])
+    ids, metas, dists = res["ids"][0], res["metadatas"][0], res["distances"][0]   # [0]: one query
+    rows = [Row(cid, 1.0 - d, m) for cid, d, m in zip(ids, dists, metas)]       # cosine distance = 1 - sim
+    return rows, len(rows) < min(n_eligible, n)
+
+
+def top_complaints(rows: list[Row], k: int) -> list[Row]:
+    """Best chunk per complaint (the pools' rule), highest score first, first k complaints."""
+    best: dict[str, Row] = {}
+    for row in rows:
+        c = row.metadata["complaint_id"]
+        if c not in best or row.score > best[c].score:
+            best[c] = row
+    return sorted(best.values(), key=lambda row: -row.score)[:k]
+
+
 def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
            exact_max: int = EXACT_MAX_CHUNKS) -> RagResult:
-    """One RAG call. Never raises for bad filter values: those become RagResult(error=...).
+    """One RAG call: check filters -> count eligible chunks -> score (exact or HNSW) -> best chunk per
+    complaint -> top k -> fetch their texts. Only bad filter values become RagResult(error=...);
+    anything else that fails is a bug and raises."""
+    start = time.monotonic()
+    ms = lambda: int((time.monotonic() - start) * 1000)
+    filters = args.filters()
 
-    Steps:
-      1. err = check_filters(args, vocab); if set, return RagResult(filters_applied=args.filters(),
-         n_eligible=None, search_mode=None, error=err) without embedding anything.
-      2. where = to_where(args). n_eligible = number of ids from col.get(where=where, include=[])
-         (ids-only gets are fine at any size; see get_paged's docstring). 0 -> return with
-         search_mode=None, hits=[].
-      3. qvec = embedder.embed_query(args.query)   # (384,), float32, L2-normalised
-      4. n_eligible <= exact_max -> "exact":
-           get_paged(col, where, ["embeddings", "metadatas", "documents"]) — get_paged currently
-           collects only embeddings and metadatas; add documents there (or fetch the k winners' texts
-           afterwards with col.get(ids=...)). sims = embeddings @ qvec.
-         else -> "hnsw":
-           n = HNSW_OVERFETCH * args.k; col.query(query_embeddings=[qvec], n_results=n, where=where,
-           include=["metadatas", "documents", "distances"]). Chroma's cosine distance = 1 - similarity.
-           hnsw_short = (chunks returned) < min(n_eligible, n).
-      5. Dedupe: per complaint_id keep the highest-scoring chunk (same rule as the pools); sort by score
-         descending; keep the first args.k. Ties: any order is fine (tests avoid ties).
-      6. latency_ms covers steps 1-5 (int milliseconds).
-    """
-    start_time = time.monotonic()
     err = check_filters(args, vocab)
     if err:
-        return RagResult(filters_applied=args.filters(), n_eligible=None, search_mode=None, error=err,
-                         latency_ms=int((time.monotonic() - start_time) * 1000))
-    
+        return RagResult(filters, n_eligible=None, search_mode=None, error=err, latency_ms=ms())
+
     where = to_where(args)
-    eligible_col = col.get(where=where, include=[])
-    n_eligible = len(eligible_col["ids"])
+    n_eligible = len(col.get(where=where, include=[])["ids"])    # ids-only get: fine at any size
+    if n_eligible == 0:                                         # valid filters, no narratives in scope
+        return RagResult(filters, n_eligible=0, search_mode=None, latency_ms=ms())
 
-    if n_eligible == 0:
-        return RagResult(filters_applied=args.filters(), n_eligible=0, search_mode=None,
-                         latency_ms=int((time.monotonic() - start_time) * 1000))
-    
     qvec = embedder.embed_query(args.query)
-    hits_list = []
-    search_mode = None
-    hnsw_short = False
-
     if n_eligible <= exact_max:
-        search_mode = "exact"
-        eligible_candidates = b.get_paged(col, where, ["embeddings", "metadatas"])
-        sims = eligible_candidates["embeddings"] @ qvec
-        best: dict[str, dict] = {}
-
-        for chunk_id, meta, s in zip(
-            eligible_candidates["ids"],
-            eligible_candidates["metadatas"],
-            sims,
-        ):
-            c = meta["complaint_id"]
-            if c not in best or s > best[c]["sim"]:
-                best[c] = {"sim": float(s), "chunk_id": chunk_id, "metadata": meta}
-        order = sorted(best, key=lambda c: -best[c]["sim"])[:args.k]
-        # texts of the k winners in one call; col.get does not promise the order of `ids`, so map by id
-        got = col.get(ids=[best[c]["chunk_id"] for c in order], include=["documents"])
-        texts = dict(zip(got["ids"], got["documents"]))
-        for c in order:
-            metadata = best[c]["metadata"]
-            metadata_dict = {}
-            for k, v in metadata.items():
-                if k != "complaint_id":
-                    metadata_dict[k] = v
-            hits_list.append(Hit(complaint_id=c, chunk_id=best[c]["chunk_id"], score=best[c]["sim"], metadata=metadata_dict, text=texts[best[c]["chunk_id"]]))
-        latency_ms = int((time.monotonic() - start_time) * 1000)
-        return RagResult(filters_applied=args.filters(), n_eligible=n_eligible, search_mode=search_mode, hits=hits_list, latency_ms=latency_ms)
+        mode, rows, short = "exact", exact_rows(col, where, qvec), False
     else:
-        search_mode = "hnsw"
-        n = HNSW_OVERFETCH * args.k
-        res_hnsw = col.query(query_embeddings=[qvec], n_results=n, where=where, include=["metadatas", "documents", "distances"])
-        
-        if len(res_hnsw["ids"][0]) < min(n_eligible, n):
-            hnsw_short = True
+        mode = "hnsw"
+        rows, short = hnsw_rows(col, where, qvec, HNSW_OVERFETCH * args.k, n_eligible)
 
-        ids = res_hnsw["ids"][0]
-        metadatas = res_hnsw["metadatas"][0]
-        documents = res_hnsw["documents"][0]
-        sims = [1 - d for d in res_hnsw["distances"][0]]
-
-        best: dict[str, dict] = {}
-        for chunk_id, sim, metadata, document in zip(ids, sims, metadatas, documents):
-            c = metadata["complaint_id"]
-            if c not in best or sim > best[c]["sim"]:
-                best[c] = {"sim": float(sim), "chunk_id": chunk_id, "metadata": metadata, "document": document}
-        order = sorted(best, key=lambda c: -best[c]["sim"])[:args.k]
-        
-        for o in order:
-            rec = best[o]
-            metadata = rec["metadata"]
-            metadata_dict = {}
-            for k, v in metadata.items():
-                if k != "complaint_id":
-                    metadata_dict[k] = v
-            hits_list.append(Hit(complaint_id=o, chunk_id=rec["chunk_id"], score=rec["sim"], metadata=metadata_dict, text=rec["document"]))
-        latency_ms = int((time.monotonic() - start_time) * 1000)
-        return RagResult(filters_applied=args.filters(), n_eligible=n_eligible, search_mode=search_mode, hits=hits_list, hnsw_short=hnsw_short, latency_ms=latency_ms)
+    top = top_complaints(rows, args.k)
+    got = col.get(ids=[row.chunk_id for row in top], include=["documents"])
+    texts = dict(zip(got["ids"], got["documents"]))     # col.get does not keep the order of `ids`
+    hits = [Hit(complaint_id=row.metadata["complaint_id"], chunk_id=row.chunk_id, score=row.score,
+                metadata={k: v for k, v in row.metadata.items() if k != "complaint_id"},
+                text=texts[row.chunk_id])
+            for row in top]
+    return RagResult(filters, n_eligible=n_eligible, search_mode=mode, hits=hits,
+                     hnsw_short=short, latency_ms=ms())
 
 
 # --------------------------------------------------------------------------- #

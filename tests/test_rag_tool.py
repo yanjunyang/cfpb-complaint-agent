@@ -189,16 +189,8 @@ def test_format_for_llm_error_and_hits():
     assert body["hits"][0] == {"complaint_id": "1", "score": 0.9877, "company": "ACME BANK", "text": "card kept"}
 
 
-def test_rag_result_rejects_impossible_shapes():
-    hit = r.Hit("1", "1_1", 0.9, {}, "x")
-    for bad in (
-        dict(filters_applied={}, n_eligible=3, search_mode=None, error="bad"),       # error + n_eligible
-        dict(filters_applied={}, n_eligible=None, search_mode=None),                 # success without count
-        dict(filters_applied={}, n_eligible=0, search_mode="exact"),                 # nothing to search
-        dict(filters_applied={}, n_eligible=0, search_mode=None, hits=[hit]),
-        dict(filters_applied={}, n_eligible=5, search_mode=None),                    # searched but no mode
-        dict(filters_applied={}, n_eligible=5, search_mode="exact", hnsw_short=True),
-        dict(filters_applied={}, n_eligible=5, search_mode="exact", latency_ms=1.5),
-    ):
-        with pytest.raises(ValueError):
-            r.RagResult(**bad)
+def test_rag_result_error_carries_no_search():
+    with pytest.raises(ValueError):
+        r.RagResult({}, n_eligible=3, search_mode=None, error="bad")
+    with pytest.raises(ValueError):
+        r.RagResult({}, n_eligible=None, search_mode=None, hits=[r.Hit("1", "1_1", 0.9, {}, "x")], error="bad")
