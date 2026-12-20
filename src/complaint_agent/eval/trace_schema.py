@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Union
 
@@ -77,8 +76,7 @@ class SqlStep(Strict):
         return self
 
 
-@dataclass(frozen=True)
-class RagHitRef:
+class RagHitRef(Strict):
     """One RAG hit as recorded in the trace: ids and score only. Narrative text and metadata stay
     on rag_tool.Hit; the trace must not keep them (tests/test_rag_step.py)."""
     complaint_id: str

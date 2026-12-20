@@ -156,7 +156,7 @@ class RagResult:
         """The trace record of this call (trace_schema.RagStep). Takes args because RagResult holds no
         query or k (same reason as SqlResult.to_step(query)). Ids and scores only, no text.
         Written by YJ; spec: tests/test_rag_step.py."""
-        hits_ref = [RagHitRef(h.complaint_id, h.chunk_id, h.score) for h in self.hits]
+        hits_ref = [RagHitRef(complaint_id=h.complaint_id, chunk_id=h.chunk_id, score=h.score) for h in self.hits]
 
         return RagStep(
             kind="tool",
