@@ -16,8 +16,7 @@ F = {"product": "Credit card", "date_received": ["2025-01-01", "2025-01-31"]}
 CONTENT = {**BASE, "status": "unlabelled", "type": "content", "content_subtype": "locked_detail",
            "expected_tools": ["rag"], "relevance_criterion": "c", "required_filters": F, "min_citations": 2,
            "relevant_ids": [], "probable_relevant_ids": ["1", "2"], "gold_is_complete": False}
-NOT_FOUND = {**BASE, "status": "unlabelled", "type": "refusal", "refusal_reason": "not_found",
-             "relevance_criterion": "c", "required_filters": F, "relevant_ids": [], "gold_is_complete": None}
+EMPTY = {**CONTENT, "status": "candidate", "min_citations": 0, "probable_relevant_ids": [], "gold_is_complete": True}
 COMPOSITE = {**BASE, "status": "unlabelled", "type": "composite", "expected_tools": ["sql", "rag"],
              "reference_sql": "SELECT 1", "required_filters_step2": F}
 SQL_TO_RAG = {**COMPOSITE, "composite_pattern": "sql_to_rag", "entity_field": "company", "relevance_criterion": "c",
@@ -38,8 +37,11 @@ EXPECTED = [
     ("unlabelled content must not claim a complete gold", CONTENT, {"gold_is_complete": True}, "relevance labels are filled in"),
     ("candidate content without labels is rejected", CONTENT, {"status": "candidate"}, "fewer labelled relevant IDs"),
     ("candidate content with labels validates", CONTENT, {"status": "candidate", "relevant_ids": ["1", "2"]}, None),
-    ("unlabelled not_found validates without gold_is_complete", NOT_FOUND, {}, None),
-    ("candidate not_found still needs the whole scope read", NOT_FOUND, {"status": "candidate"}, "gold_is_complete=True"),
+    ("empty answer: min_citations 0, no relevant ids, whole scope read", EMPTY, {}, None),
+    ("empty answer still needs the whole scope read", EMPTY, {"gold_is_complete": False}, "gold_is_complete True"),
+    ("empty answer cannot carry relevant ids", EMPTY, {"relevant_ids": ["1"]}, "relevant_ids must be empty"),
+    ("not_found is no longer a refusal reason",
+     {**BASE, "status": "candidate", "type": "refusal", "refusal_reason": "not_found"}, {}, "refusal_reason"),
     ("unlabelled is not a state for statistic questions",
      {**BASE, "status": "unlabelled", "type": "statistic", "expected_tools": ["sql"], "reference_sql": "SELECT 1",
       "answer_type": "number", "gold_answer": 1}, {}, "gold needs relevance labels"),

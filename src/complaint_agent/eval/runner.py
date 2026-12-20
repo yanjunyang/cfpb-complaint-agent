@@ -96,10 +96,7 @@ def variant_kwargs(variant: str, store: Path | None = None) -> dict[str, Any]:
 
 
 def is_gradable(q) -> bool:
-    """A grader exists for this question. not_found refusals need the RAG tool and content-side
-    grading (design §6), so they stay ungradable even though "refusal" is registered."""
-    if q.type == "refusal" and q.refusal_reason == "not_found":
-        return False
+    """A grader exists for this question (content and composite questions have none yet, design §6)."""
     return q.type in GRADERS
 
 
@@ -202,8 +199,7 @@ def select_questions(questions: list[Any], ids: list[str] | None) -> list[Any]:
     unknown = [i for i in ids if i not in by_id]
     if unknown:
         raise ValueError(f"unknown question ids: {unknown}")
-    ungradable = [f"{i} ({by_id[i].type}{', not_found' if getattr(by_id[i], 'refusal_reason', None) == 'not_found' else ''})"
-                  for i in ids if not is_gradable(by_id[i])]
+    ungradable = [f"{i} ({by_id[i].type})" for i in ids if not is_gradable(by_id[i])]
     if ungradable:
         raise ValueError(f"no grader yet for: {ungradable}. Gradable types: {sorted(GRADERS)}")
     return [q for q in questions if q.id in set(ids)]

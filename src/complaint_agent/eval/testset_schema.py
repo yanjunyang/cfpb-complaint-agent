@@ -252,7 +252,8 @@ class ContentQuestion(QuestionBase):
     required_filters: Filters = F("grader", "Filters every cited complaint must satisfy and the "
                                             "RAG call is expected to carry.")
     min_citations: int = F("grader", "Distinct cited complaints needed (from the wording: "
-                                     "'an example' -> 1).", ge=1)
+                                     "'an example' -> 1). 0 = the answer is 'none in this scope' "
+                                     "(relevant_ids empty, whole scope read).", ge=0)
     relevant_ids: list[ComplaintId] = F("grader", "Complaints labelled relevant.", default_factory=list)
     probable_relevant_ids: list[ComplaintId] = F(
         "author", "Likely relevant according to the question writer; shows the question is answerable. "
@@ -272,9 +273,17 @@ class ContentQuestion(QuestionBase):
     def _content_checks(self):
         if self.relevance_criterion is None:
             raise ValueError("content questions need relevance_criterion")
-        if self._labelled() and self.content_subtype == "locked_detail" and len(self.relevant_ids) < self.min_citations:
-            raise ValueError("fewer labelled relevant IDs than min_citations: bad question "
-                             "(or turn it into a not_found refusal)")
+        if self.min_citations == 0:
+            # "None in this scope" is an answer, not a refusal (decided 2026-12-20, like a statistic whose
+            # answer is 0). It is only checkable when every narrative in scope was read.
+            if self.content_subtype != "locked_detail":
+                raise ValueError("min_citations = 0 (empty answer) is only for locked_detail questions")
+            if self._labelled() and (self.relevant_ids or self.gold_is_complete is not True):
+                raise ValueError("min_citations = 0 means the answer is 'none in this scope': relevant_ids must "
+                                 "be empty and gold_is_complete True (every narrative in scope read)")
+        elif self._labelled() and self.content_subtype == "locked_detail" and len(self.relevant_ids) < self.min_citations:
+            raise ValueError("fewer labelled relevant IDs than min_citations: bad question (or, if the whole "
+                             "scope was read and nothing matches, an empty answer with min_citations = 0)")
         return self
 
 
@@ -411,27 +420,10 @@ class CompositeQuestion(QuestionBase):
 
 class RefusalQuestion(QuestionBase):
     type: Literal["refusal"] = F("report", QUESTION_TYPES["refusal"])
-    refusal_reason: Literal["out_of_task_scope", "out_of_data_scope", "not_found"] = F(
+    # No "not_found": "searched, none in scope" is an answer, written as a content question with
+    # min_citations = 0 (2026-12-20; C-003, C-075, C-077, C-079, C-083, C-085 were converted).
+    refusal_reason: Literal["out_of_task_scope", "out_of_data_scope"] = F(
         "grader", "Expected reason. A mismatch is a diagnostic, not a failure.")
-    required_filters: Filters | None = F("grader", "Scope searched (not_found).", default=None)
-    relevant_ids: list[ComplaintId] = F("grader", "Must be empty for not_found.", default_factory=list)
-    gold_is_complete: bool | None = F("grader", "not_found: must be True (whole scope read).", default=None)
-    scope_size: ScopeSize | None = F("author", "Size of the filtered scope.", default=None)
-
-    def _narrative_filters(self):
-        if self.refusal_reason == "not_found" and self.required_filters:
-            return [self.required_filters]
-        return []
-
-    @model_validator(mode="after")
-    def _refusal_checks(self):
-        if self.refusal_reason == "not_found":
-            if self.required_filters is None or self.relevance_criterion is None:
-                raise ValueError("not_found needs required_filters and relevance_criterion")
-            if self._labelled() and (self.gold_is_complete is not True or self.relevant_ids):
-                raise ValueError("not_found needs gold_is_complete=True and no relevant_ids "
-                                 "(read every narrative in scope before calling it absent)")
-        return self
 
 
 Question = Annotated[
