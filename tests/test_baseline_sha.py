@@ -31,8 +31,10 @@ def _sha(text: str) -> str:
 
 @pytest.mark.skipif(not STORE.exists(), reason="stores/complaints.duckdb not built")
 def test_default_tool_description_matches_baseline():
-    # The runner hashes "\n".join(t.description for t in agent.tools); the agent has one tool and @tool
-    # keeps the description verbatim (checked 2026-12-13: same sha as the baseline manifests).
+    # The baseline runner hashed "\n".join(t.description for t in agent.tools) when the agent had only the
+    # SQL tool (checked 2026-12-13: same sha as the baseline manifests). Since the RAG tool was added
+    # (2026-12-20) the manifest field covers both descriptions and no longer equals this constant; this
+    # test still guards the SQL description itself.
     c = open_readonly(STORE)
     try:
         d = build_sql_tool_description(c, max_rows=MAX_ROWS)

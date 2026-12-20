@@ -10,14 +10,16 @@ from pathlib import Path
 
 from langchain_core.messages import AIMessage
 
-from fake_model import SQL_TOOL, fake_agent, sql_call, submit
+from fake_model import RAG_CHUNKS, RAG_TOOL, SQL_TOOL, fake_agent, rag_call, sql_call, submit
 
 from complaint_agent.eval.grade_statistic import grade_statistic
 from complaint_agent.eval.testset_schema import load
-from complaint_agent.eval.trace_schema import load_traces
+from complaint_agent.eval.trace_schema import RagStep, load_traces
 
 ROOT = Path(__file__).resolve().parents[1]
-C004 = next(q for q in load(ROOT / "testset" / "candidates.jsonl") if q.id == "C-004")   # gold 15.6
+_QUESTIONS = {q.id: q for q in load(ROOT / "testset" / "candidates.jsonl")}
+C004 = _QUESTIONS["C-004"]   # gold 15.6
+C002 = _QUESTIONS["C-002"]   # a content question; only its id and text are used
 
 
 def run(script, tmp_path):
@@ -95,3 +97,48 @@ def test_parallel_sql_calls_in_one_turn_do_not_break_each_other(tmp_path):
             assert s.output.rows[:3] == [[0], [k], [2 * k]]
             assert s.truncated
 
+
+
+def test_rag_run_records_a_rag_step_without_narrative_text(tmp_path):
+    """SQL looks up the full name -> RAG with that name -> answer citing a returned complaint.
+    Wiring only: the RAG call reaches search() with the injected collection, its RagStep lands in the trace
+    in call order, the model gets format_for_llm's output, and no narrative text is written to disk."""
+    agent = fake_agent([
+        sql_call("c1", "SELECT 'ACME BANK' AS company"),
+        rag_call("r1", company="ACME BANK", k=2),
+        submit("s1", answer_value=None, cited_ids=["1"]),
+    ])
+    record = agent.invoke(question=C002.question, stamp="t1", qid="C-002", trace_path=tmp_path)
+    [trace] = load_traces(tmp_path / "trace.jsonl")
+
+    assert record["run_error"] is None
+    assert [(s.kind, getattr(s, "tool", None)) for s in trace.steps] == [
+        ("llm", None), ("tool", "sql"), ("llm", None), ("tool", "rag"), ("llm", None)]
+    rag = trace.steps[3]
+    assert isinstance(rag, RagStep)
+    # OTHER BANK's 3_0 scores highest but is filtered out; complaint 1 keeps its best chunk (1_0, not 1_1)
+    assert (rag.query, rag.k, rag.filters_applied) == ("card locked while travelling abroad", 2, {"company": "ACME BANK"})
+    assert (rag.n_eligible, rag.search_mode, rag.hnsw_short, rag.error) == (3, "exact", False, None)
+    assert [(h.complaint_id, h.chunk_id) for h in rag.hits] == [("1", "1_0"), ("2", "2_0")]
+    assert trace.final_output.claims[0].cited_ids == ["1"]
+
+    on_disk = (tmp_path / "trace.jsonl").read_text()
+    assert not [text for *_, text in RAG_CHUNKS if text in on_disk]
+
+    # what the model saw after the RAG call: the formatted tool message (text yes, score no)
+    [tool_msg] = [m for m in agent.llm.seen[2] if getattr(m, "name", None) == RAG_TOOL]
+    assert json.loads(tool_msg.content) == {"hits": [
+        {"complaint_id": "1", "company": "ACME BANK", "product": "Credit card", "text": "TEXT-1-0 card locked abroad"},
+        {"complaint_id": "2", "company": "ACME BANK", "product": "Credit card", "text": "TEXT-2-0 card declined"},
+    ]}
+
+
+def test_rag_tool_is_bound_with_its_description_and_schema():
+    """The RAG tool is registered under the agreed description and parameter schema (not their wording)."""
+    from complaint_agent.tools.rag_description import RAG_DESCRIPTION
+    from complaint_agent.tools.rag_tool import RagArgs
+
+    agent = fake_agent([])
+    rag = next(t for t in agent.tools if t.name == RAG_TOOL)
+    assert rag.description == RAG_DESCRIPTION.strip()   # @tool strips the trailing newline
+    assert rag.args_schema is RagArgs
