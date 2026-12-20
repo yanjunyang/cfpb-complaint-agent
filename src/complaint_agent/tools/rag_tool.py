@@ -145,6 +145,24 @@ class RagResult:
     error: str | None = None
     latency_ms: int = 0
 
+    def __post_init__(self):
+        """Same idea as SqlResult: shapes that cannot happen are rejected when the result is built."""
+        if self.error is not None:
+            if self.n_eligible is not None or self.search_mode is not None or self.hits or self.hnsw_short:
+                raise ValueError("an error result has no n_eligible, search_mode, hits or hnsw_short")
+            return
+        if self.n_eligible is None or self.n_eligible < 0:
+            raise ValueError("a successful result has n_eligible >= 0")
+        if self.n_eligible == 0:
+            if self.search_mode is not None or self.hits:
+                raise ValueError("n_eligible == 0 means nothing was searched: no search_mode, no hits")
+        elif self.search_mode not in ("exact", "hnsw"):
+            raise ValueError("n_eligible > 0 needs search_mode 'exact' or 'hnsw'")
+        if self.hnsw_short and self.search_mode != "hnsw":
+            raise ValueError("hnsw_short only applies to the HNSW path")
+        if not isinstance(self.latency_ms, int):
+            raise ValueError("latency_ms is int milliseconds")
+
 
 # --------------------------------------------------------------------------- #
 # Search
@@ -173,17 +191,19 @@ def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
          descending; keep the first args.k. Ties: any order is fine (tests avoid ties).
       6. latency_ms covers steps 1-5 (int milliseconds).
     """
-    start_time = time.time()
+    start_time = time.monotonic()
     err = check_filters(args, vocab)
     if err:
-        return RagResult(filters_applied=args.filters(), n_eligible=None, search_mode=None, error=err)
+        return RagResult(filters_applied=args.filters(), n_eligible=None, search_mode=None, error=err,
+                         latency_ms=int((time.monotonic() - start_time) * 1000))
     
     where = to_where(args)
     eligible_col = col.get(where=where, include=[])
     n_eligible = len(eligible_col["ids"])
 
     if n_eligible == 0:
-        return RagResult(filters_applied=args.filters(), n_eligible=0, search_mode=None, latency_ms=0)
+        return RagResult(filters_applied=args.filters(), n_eligible=0, search_mode=None,
+                         latency_ms=int((time.monotonic() - start_time) * 1000))
     
     qvec = embedder.embed_query(args.query)
     hits_list = []
@@ -215,8 +235,7 @@ def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
                 if k != "complaint_id":
                     metadata_dict[k] = v
             hits_list.append(Hit(complaint_id=c, chunk_id=best[c]["chunk_id"], score=best[c]["sim"], metadata=metadata_dict, text=texts[best[c]["chunk_id"]]))
-        end_time = time.time()
-        latency_ms = int((end_time - start_time) * 1000)
+        latency_ms = int((time.monotonic() - start_time) * 1000)
         return RagResult(filters_applied=args.filters(), n_eligible=n_eligible, search_mode=search_mode, hits=hits_list, latency_ms=latency_ms)
     else:
         search_mode = "hnsw"
@@ -232,10 +251,10 @@ def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
         sims = [1 - d for d in res_hnsw["distances"][0]]
 
         best: dict[str, dict] = {}
-        for id, sim, metadata, document in zip(ids, sims, metadatas, documents):
+        for chunk_id, sim, metadata, document in zip(ids, sims, metadatas, documents):
             c = metadata["complaint_id"]
             if c not in best or sim > best[c]["sim"]:
-                best[c] = {"sim": float(sim), "chunk_id": id, "metadata": metadata, "document": document}
+                best[c] = {"sim": float(sim), "chunk_id": chunk_id, "metadata": metadata, "document": document}
         order = sorted(best, key=lambda c: -best[c]["sim"])[:args.k]
         
         for o in order:
@@ -246,8 +265,7 @@ def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
                 if k != "complaint_id":
                     metadata_dict[k] = v
             hits_list.append(Hit(complaint_id=o, chunk_id=rec["chunk_id"], score=rec["sim"], metadata=metadata_dict, text=rec["document"]))
-        end_time = time.time()
-        latency_ms = int((end_time - start_time) * 1000)
+        latency_ms = int((time.monotonic() - start_time) * 1000)
         return RagResult(filters_applied=args.filters(), n_eligible=n_eligible, search_mode=search_mode, hits=hits_list, hnsw_short=hnsw_short, latency_ms=latency_ms)
 
 
