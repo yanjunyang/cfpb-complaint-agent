@@ -7,6 +7,8 @@ from complaint_agent.tools.rag_tool import NO_NARRATIVES
 RAG_DESCRIPTION = f"""\
 Search complaint narratives (the consumers' own words) by meaning. Returns up to k complaints,
 most similar first, one passage each, with the complaint's company and product.
+The narrative text is available here. When the SQL tool says narrative text is not in the database,
+it means the SQL table only: use this tool for anything consumers wrote.
 
 Rules:
 1. Use this tool for what consumers describe: situations, reasons, examples. Use SQL for anything
