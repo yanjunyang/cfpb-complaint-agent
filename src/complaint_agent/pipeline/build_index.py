@@ -155,20 +155,14 @@ def get_paged(col, where: dict | None, include: list[str], page: int = GET_BATCH
 
 
 def exact_top_complaints(col, where: dict, qvec: np.ndarray, k: int = 20) -> tuple[dict[str, int], int, float]:
-    """Exact cosine over every eligible chunk, best chunk per complaint. -> ({complaint_id: rank}, n_eligible, ms)."""
+    """Exact cosine over every eligible chunk, best chunk per complaint. -> ({complaint_id: rank}, n_eligible, ms).
+    Same code as the RAG tool's exact path, so the pooling check tests the tool's retrieval itself."""
+    from complaint_agent.tools.rag_tool import exact_rows, top_complaints   # rag_tool imports this module
     t0 = time.time()
-    got = get_paged(col, where, ["embeddings", "metadatas"])
+    rows = exact_rows(col, where, qvec)
+    top = top_complaints(rows, k)
     ms = (time.time() - t0) * 1000
-    if not got["ids"]:
-        return {}, 0, ms
-    sims = got["embeddings"] @ qvec
-    best: dict[str, float] = {}
-    for meta, s in zip(got["metadatas"], sims):
-        c = meta["complaint_id"]
-        if s > best.get(c, -2.0):
-            best[c] = float(s)
-    order = sorted(best, key=lambda c: -best[c])[:k]
-    return {c: i + 1 for i, c in enumerate(order)}, len(got["ids"]), ms
+    return {row.metadata["complaint_id"]: i + 1 for i, row in enumerate(top)}, len(rows), ms
 
 
 def check_pools(col, embedder, qids=CHECK_POOLS) -> list[str]:
