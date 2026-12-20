@@ -203,15 +203,18 @@ def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
         ):
             c = meta["complaint_id"]
             if c not in best or s > best[c]["sim"]:
-                best[c] = {"sim": float(s), "chunk_id": chunk_id}
+                best[c] = {"sim": float(s), "chunk_id": chunk_id, "metadata": meta}
         order = sorted(best, key=lambda c: -best[c]["sim"])[:args.k]
+        # texts of the k winners in one call; col.get does not promise the order of `ids`, so map by id
+        got = col.get(ids=[best[c]["chunk_id"] for c in order], include=["documents"])
+        texts = dict(zip(got["ids"], got["documents"]))
         for c in order:
-            metadata = col.get(ids=[best[c]["chunk_id"]])["metadatas"][0]
+            metadata = best[c]["metadata"]
             metadata_dict = {}
             for k, v in metadata.items():
                 if k != "complaint_id":
                     metadata_dict[k] = v
-            hits_list.append(Hit(complaint_id=c, chunk_id=best[c]["chunk_id"], score=best[c]["sim"], metadata=metadata_dict, text=col.get(ids=[best[c]["chunk_id"]])["documents"][0]))
+            hits_list.append(Hit(complaint_id=c, chunk_id=best[c]["chunk_id"], score=best[c]["sim"], metadata=metadata_dict, text=texts[best[c]["chunk_id"]]))
         end_time = time.time()
         latency_ms = int((end_time - start_time) * 1000)
         return RagResult(filters_applied=args.filters(), n_eligible=n_eligible, search_mode=search_mode, hits=hits_list, latency_ms=latency_ms)
@@ -220,7 +223,7 @@ def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
         n = HNSW_OVERFETCH * args.k
         res_hnsw = col.query(query_embeddings=[qvec], n_results=n, where=where, include=["metadatas", "documents", "distances"])
         
-        if len(res_hnsw) < min(n_eligible, n):
+        if len(res_hnsw["ids"][0]) < min(n_eligible, n):
             hnsw_short = True
 
         ids = res_hnsw["ids"][0]
