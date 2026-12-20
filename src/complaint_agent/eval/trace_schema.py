@@ -76,13 +76,26 @@ class SqlStep(Strict):
         return self
 
 
+class RagHitRef(Strict):
+    """One RAG hit as recorded in the trace: ids and score only. Narrative text and metadata stay
+    on rag_tool.Hit; the trace must not keep them (tests/test_rag_step.py)."""
+    complaint_id: str
+    chunk_id: str
+    score: float         # cosine similarity, unrounded
+
+
 class RagStep(Strict):
-    """Placeholder until the RAG tool exists: graders of statistic questions only need to know
-    that it was called. Its output schema is defined when the RAG tool is written."""
+    """One RAG tool call. Ids and scores only; narrative text stays on rag_tool.Hit.
+    Spec: tests/test_rag_step.py."""
     kind: Literal["tool"]
     tool: Literal["rag"]
-    args: dict[str, Any]
-    output: dict[str, Any] | None = None
+    query: str
+    k: int
+    filters_applied: dict[str, Any]
+    n_eligible: int | None                          # None on error; 0 = valid filters, no narratives
+    search_mode: Literal["exact", "hnsw"] | None    # None when n_eligible == 0 or on error
+    hnsw_short: bool
+    hits: list[RagHitRef]
     error: str | None = None
     latency_ms: int
 

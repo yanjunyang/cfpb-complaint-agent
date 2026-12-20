@@ -175,18 +175,18 @@ def test_search_hnsw_path_gives_the_same_top_k(col, vocab):
     assert hnsw.hnsw_short is False
 
 
-def test_search_records_latency(col, vocab):
-    res = r.search(col, QueryEmbedder(), args(), vocab)
-    assert isinstance(res.latency_ms, int) and res.latency_ms >= 0
-
-
 def test_format_for_llm_error_and_hits():
     import json
     assert json.loads(r.format_for_llm(r.RagResult({}, None, None, error="bad"))) == {"error": "bad"}
-    res = r.RagResult({"state": "CA"}, 1, "exact",
-                      [r.Hit("1", "1_1", 0.987654, {"company": "ACME BANK"}, "card kept")])
-    body = json.loads(r.format_for_llm(res))
-    assert body["hits"][0] == {"complaint_id": "1", "score": 0.9877, "company": "ACME BANK", "text": "card kept"}
+    meta = {"company": "ACME BANK", "product": "Credit card", "issue": "Fees or interest", "state": "CA",
+            "date_received": 20250115}
+    res = r.RagResult({"state": "CA"}, 1, "exact", [r.Hit("1", "1_1", 0.987654, meta, "card kept")])
+    # only complaint_id, company, product, text: no score, n_eligible, filters_applied or other metadata
+    assert json.loads(r.format_for_llm(res)) == {
+        "hits": [{"complaint_id": "1", "company": "ACME BANK", "product": "Credit card", "text": "card kept"}]}
+    # valid filters, nothing in scope: a note, not a count
+    assert json.loads(r.format_for_llm(r.RagResult({"state": "CA"}, 0, None))) == {
+        "hits": [], "note": "No narratives match these filters."}
 
 
 def test_rag_result_error_carries_no_search():

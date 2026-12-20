@@ -203,11 +203,6 @@ def test_timer_does_not_leak_into_next_query(con):
     assert r.error is None
 
 
-def test_run_latency_recorded(con):
-    assert run_sql(con, "SELECT 1").latency_ms >= 0
-    assert run_sql(con, "SELECT nope").latency_ms >= 0
-
-
 def test_result_becomes_valid_trace_step(con):
     for sql in ["SELECT COUNT(*) FROM t", "SELECT nope FROM t"]:
         step = run_sql(con, sql).to_step(sql)

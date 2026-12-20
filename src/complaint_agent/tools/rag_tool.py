@@ -29,6 +29,7 @@ import duckdb
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from complaint_agent.eval.trace_schema import RagHitRef, RagStep
 from complaint_agent.pipeline.build_index import get_paged
 
 K_DEFAULT = 10
@@ -151,6 +152,26 @@ class RagResult:
         if self.error is not None and (self.n_eligible is not None or self.hits):
             raise ValueError("an error result has no n_eligible and no hits")
 
+    def to_step(self, args: RagArgs) -> "RagStep":
+        """The trace record of this call (trace_schema.RagStep). Takes args because RagResult holds no
+        query or k (same reason as SqlResult.to_step(query)). Ids and scores only, no text.
+        Written by YJ; spec: tests/test_rag_step.py."""
+        hits_ref = [RagHitRef(complaint_id=h.complaint_id, chunk_id=h.chunk_id, score=h.score) for h in self.hits]
+
+        return RagStep(
+            kind="tool",
+            tool="rag",
+            query=args.query,
+            k=args.k,
+            filters_applied=self.filters_applied,
+            n_eligible=self.n_eligible,
+            search_mode=self.search_mode,
+            hnsw_short=self.hnsw_short,
+            hits=hits_ref,
+            error=self.error,
+            latency_ms=self.latency_ms,
+        )
+
 
 # --------------------------------------------------------------------------- #
 # Search
@@ -233,13 +254,25 @@ def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
 # What the LLM sees
 # --------------------------------------------------------------------------- #
 
+NO_NARRATIVES = "No narratives match these filters."
+LLM_HIT_FIELDS = ("company", "product")   # metadata the model sees (decided 2026-12-20)
+
+
 def format_for_llm(result: RagResult) -> str:
-    """Compact JSON for the tool message. Draft; the tool description step may change it."""
+    """Compact JSON for the tool message (decided by YJ, 2026-12-20).
+
+    The model sees only what it acts on: complaint_id (to cite), company / product (exact values to reuse
+    in SQL, e.g. rag_to_sql), and the text. Not shown, but kept in the trace: score (the order already
+    ranks; raw cosine invites made-up thresholds), n_eligible (a chunk count the model could report as
+    complaints; hits == [] already means 0), filters_applied (the model passed them itself).
+    """
     if result.error is not None:
         return json.dumps({"error": result.error}, ensure_ascii=False)
+    if not result.hits:
+        return json.dumps({"hits": [], "note": NO_NARRATIVES}, ensure_ascii=False)
     return json.dumps({
-        "filters_applied": result.filters_applied,
-        "n_eligible_chunks": result.n_eligible,
-        "hits": [{"complaint_id": h.complaint_id, "score": round(h.score, 4), **h.metadata, "text": h.text}
+        "hits": [{"complaint_id": h.complaint_id,
+                  **{f: h.metadata[f] for f in LLM_HIT_FIELDS if f in h.metadata},
+                  "text": h.text}
                  for h in result.hits],
     }, ensure_ascii=False)
