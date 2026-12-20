@@ -13,12 +13,16 @@ from langgraph.graph import StateGraph, START, END
 
 from langchain_core.tools import BaseTool, StructuredTool, InjectedToolArg, tool
 from langchain_core.runnables import RunnableConfig
-from complaint_agent.tools.sql_tool import MAX_ROWS, run_sql, open_readonly, format_for_llm
+from complaint_agent.tools.sql_tool import MAX_ROWS, run_sql, open_readonly
+from complaint_agent.tools import sql_tool
 from complaint_agent.tools.sql_description import build_sql_tool_description
+from complaint_agent.tools import rag_tool
+from complaint_agent.tools.rag_tool import RagArgs, load_vocab
+from complaint_agent.tools.rag_description import RAG_DESCRIPTION
 from langgraph.prebuilt import ToolNode
 
 from pathlib import Path
-from complaint_agent.eval.trace_schema import FinalOutput, ReasoningEffort, SqlStep, LlmStep, TraceRecord, Step
+from complaint_agent.eval.trace_schema import FinalOutput, ReasoningEffort, SqlStep, RagStep, LlmStep, TraceRecord, Step
 
 import pydantic
 
@@ -51,9 +55,44 @@ def build_sql_tool(con, sql_description: str | None = None) -> BaseTool:
             cur.close()
         sql_step = sql_result.to_step(query)
         config["configurable"]["recorder"].add_sql_step(sql_step)
-        return format_for_llm(sql_result)
+        return sql_tool.format_for_llm(sql_result)
 
     return sql_select_tool
+
+
+RAG_TOOL = "rag_search_tool"
+
+
+def build_rag_tool(col, embedder, vocab: dict[str, frozenset[str]]) -> BaseTool:
+    """The RAG tool the model calls (design §3 "接入 agent"). Written by YJ; spec: tests/test_agent_fake.py
+    test_rag_run_*. `col`, `embedder`, `vocab` are built once in cfpb_Agent.__init__ and shared by all calls.
+
+    What it must do, mirroring build_sql_tool:
+      * name RAG_TOOL, description RAG_DESCRIPTION, args_schema RagArgs (the model sees RagArgs' field
+        descriptions as the parameter schema);
+      * one call: RagArgs -> rag_tool.search(col, embedder, args, vocab) -> RagResult;
+      * trace: config["configurable"]["recorder"].add_rag_step(result.to_step(args));
+      * return rag_tool.format_for_llm(result) (ids, company, product, text; no score, no n_eligible).
+
+    Things to decide while writing (they are not settled in the design):
+      * With args_schema=RagArgs the tool function receives the fields as keyword arguments, plus `config`
+        (annotate it Annotated[RunnableConfig, InjectedToolArg], as in sql_select_tool). Rebuild RagArgs from
+        the kwargs; RagArgs.filters() and to_step(args) need the model, not a dict.
+      * A call whose arguments fail RagArgs validation (k = 50, bad date) never reaches the function:
+        ToolNode returns the validation error to the model and no RagStep is written. Same as SQL today
+        (`query: str` practically never fails). Accept, or record it?
+    """
+    description = RAG_DESCRIPTION
+
+    @tool("rag_search_tool", description=description, args_schema=RagArgs)
+    def rag_search_tool(config: Annotated[RunnableConfig, InjectedToolArg], **kwargs) -> str:
+        args = RagArgs(**kwargs)
+        result = rag_tool.search(col, embedder, args, vocab)
+        rag_step = result.to_step(args)
+        config["configurable"]["recorder"].add_rag_step(rag_step)
+        return rag_tool.format_for_llm(result)
+
+    return rag_search_tool
 
 
 def build_structured_output_tool() -> BaseTool:
@@ -129,6 +168,10 @@ class cfpb_agent_trace_recorder():
     
     def add_sql_step(self, sql_step: SqlStep):
         self.steps.append(sql_step)
+
+    def add_rag_step(self, rag_step: RagStep):
+        """Written by YJ. Same as add_sql_step: steps are kept in call-completion order."""
+        self.steps.append(rag_step)
     
     def add_final_output(self, final_output: FinalOutput):
         self.final_output = final_output
@@ -156,6 +199,18 @@ class cfpb_agent_trace_recorder():
             f.write(json.dumps(record) + "\n")
 
 
+def _open_chroma():
+    # Imported here so that a test that injects its own collection never touches stores/chroma.
+    from complaint_agent.pipeline.build_index import open_collection
+    return open_collection()
+
+
+def _load_embedder():
+    # Same reason: loading the ONNX model takes seconds and needs the downloaded weights.
+    from complaint_agent.embedding import BgeEmbedder
+    return BgeEmbedder()
+
+
 _DEFAULT_MODEL = "gpt-6.1-terra"
 _DEFAULT_REASONING_EFFORT: ReasoningEffort = "low"
 
@@ -177,12 +232,21 @@ class cfpb_Agent():
         con: duckdb.DuckDBPyConnection | None = None,
         sql_description: str | None = None,
         system_prompt: str | None = None,
+        chroma_col=None,
+        embedder=None,
+        vocab: dict[str, frozenset[str]] | None = None,
     ):
         self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
         self._model_arg = model
         self._llm_arg = llm
         self._reasoning_effort_arg = reasoning_effort
         self.con = con if con is not None else open_readonly(STORE)
+        # RAG resources, built once like the DuckDB connection and injectable for tests (temporary Chroma,
+        # fake embedder, hand-written vocab). Defaults: stores/chroma, the local bge-small model, and the
+        # filter values of the DuckDB above, so both tools accept exactly the same values.
+        self.chroma_col = chroma_col if chroma_col is not None else _open_chroma()
+        self.embedder = embedder if embedder is not None else _load_embedder()
+        self.vocab = vocab if vocab is not None else load_vocab(self.con)
         self.system_prompt = SYSTEM_PROMPT.read_text(encoding="utf-8").strip() if system_prompt is None else system_prompt
         self.build_tools(sql_description)
         self.resolve_llm()
@@ -190,8 +254,15 @@ class cfpb_Agent():
 
 
     def build_tools(self, sql_description: str | None = None) -> None:
-        """Build the SQL tool, using sql_description when a fake one is supplied."""
-        self.tools = [build_sql_tool(self.con, sql_description)]
+        """Build the SQL and RAG tools, using sql_description when a fake one is supplied.
+
+        The runner hashes "\n".join(t.description for t in self.tools) as tool_description_sha256, so
+        adding the RAG tool changes it (accepted 2026-12-20: baseline reuse was only for the finished
+        description ablation). The SQL description itself is unchanged (tests/test_baseline_sha.py)."""
+        self.tools = [
+            build_sql_tool(self.con, sql_description),
+            build_rag_tool(self.chroma_col, self.embedder, self.vocab),
+        ]
         self.output_tool = build_structured_output_tool()
 
 
@@ -261,7 +332,7 @@ class cfpb_Agent():
         if "structured_output_tool" in names:
             return "reject"        # submit mixed with other tools
         if calls:
-            return "tools"
+            return "tools"         # SQL and / or RAG calls; an unknown tool name gets ToolNode's error message
         return "chatbot"           # no tool call (plain text / invalid_tool_calls); counted, so the cap stops it
     
 

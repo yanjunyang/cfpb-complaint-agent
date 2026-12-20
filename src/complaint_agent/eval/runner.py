@@ -61,8 +61,9 @@ GRADERS: dict[str, Callable[[Any, TraceRecord], GradeResult]] = {
     "refusal": grade_refusal,
 }
 
-# Configurations for ablations (design §7). "full" is the layer-1 baseline: nothing is passed to the
-# agent, so it takes the same default path as the 2026-12-12 runs (tests/test_baseline_sha.py).
+# Configurations for ablations (design §7). "full" passes nothing, so the agent takes its default path.
+# Up to 2026-12-20 that path was the 2026-12-12 layer-1 baseline; since the RAG tool joined the agent it
+# is SQL + RAG, and tool_description_sha256 differs from the baseline manifests (accepted 2026-12-20).
 # "no-values": the SQL tool description lists no values, and the system prompt no longer says it does.
 VARIANTS = ("full", "no-values")
 PROMPT_LISTS_VALUES = "lists the columns, the values and the date range"
