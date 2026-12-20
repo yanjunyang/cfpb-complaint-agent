@@ -23,6 +23,11 @@ SYSTEM_PROMPT = ROOT / "config" / "prompts" / "system.md"
 
 BASELINE_TOOL_DESCRIPTION_SHA256 = "fcaf41ba86648beb8ed6f8c90d663634d2aba19d3973ef69f325b10dfb6190ca"
 BASELINE_SYSTEM_PROMPT_SHA256 = "4af4f28875d0092bdead9f4615d868db56cb4f4926e402b3425296e73e518db7"
+# 2026-12-20: the prompt was unfrozen once for the RAG layer ("only source is the complaints table" -> two
+# sources; "this table" -> "these sources" in the refusal rules). Trial runs of C-001 - C-003 showed the model
+# refusing without calling RAG, or ignoring hits, because of that first sentence. From here the prompt is
+# locked at this value; the baseline value above stays as the record of what the 2026-12-12 runs used.
+SYSTEM_PROMPT_SHA256 = "4459eb509ee0c0dedad8ccd2cb33dd3fed8cda8601625cd464710cff2b0a22ae"
 
 
 def _sha(text: str) -> str:
@@ -43,6 +48,6 @@ def test_default_tool_description_matches_baseline():
     assert _sha(d) == BASELINE_TOOL_DESCRIPTION_SHA256
 
 
-def test_system_prompt_matches_baseline():
+def test_system_prompt_is_the_locked_version():
     # cfpb_Agent reads the file and strips it; the runner hashes agent.system_prompt.
-    assert _sha(SYSTEM_PROMPT.read_text(encoding="utf-8").strip()) == BASELINE_SYSTEM_PROMPT_SHA256
+    assert _sha(SYSTEM_PROMPT.read_text(encoding="utf-8").strip()) == SYSTEM_PROMPT_SHA256
