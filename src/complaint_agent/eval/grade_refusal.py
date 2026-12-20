@@ -18,7 +18,7 @@ Rules, first match wins:
     and refusing without any tool is fine. So "fabrication" (category 9) never applies here.
   * refusal_reason is a diagnostic only (reason_match, reason_given); it never fails a question.
   * Known gap: a refusal that gives a substitute number in the claims text is not caught.
-  * not_found (content side) needs the RAG tool and is not graded here.
+  * "Searched, none in scope" is not a refusal: those questions are content questions with min_citations = 0.
 """
 from __future__ import annotations
 

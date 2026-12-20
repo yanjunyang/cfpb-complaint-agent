@@ -2,6 +2,17 @@
 
 After a freeze, only objective errors are fixed. Each entry: date, question ids, what changed, why, which run found it.
 
+## 2026-12-20 — "none in scope" is an answer, not a refusal
+
+- C-003, C-075, C-077, C-079, C-083, C-085 (all candidate): `type` refusal / `refusal_reason` not_found ->
+  `type` content, `content_subtype` locked_detail, `min_citations` 0. Scope, relevance criterion, distractors,
+  empty `relevant_ids` and `gold_is_complete = true` are unchanged.
+- Why: after the system prompt named the narratives as a source, the agent answered C-003 "not found" with
+  `refused = false` in 3 of 3 runs (`runs/20261220-195415-rag-trial`). "Searched, none in scope" is an answer,
+  like a statistic whose answer is 0, which the prompt already forbids refusing. Decided by YJ.
+- Schema: `min_citations` may be 0 for locked_detail questions with no relevant IDs and the whole scope read;
+  `not_found` is no longer a refusal reason in the test set (still allowed in the agent's output schema).
+
 ## 2026-12-20 — RAG wired in; C-001 labels
 
 - C-001 (candidate): added 18244032 (Capital One) and 12186468 (Citi) to `relevant_ids_by_entity`. Both were

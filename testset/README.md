@@ -26,7 +26,7 @@ uv run python src/complaint_agent/eval/testset_schema.py testset/candidates.json
 **Rules enforced by the validator:**
 - Unknown fields are rejected.
 - Narrative steps must end by 2026-06-30.
-- A `not_found` refusal must have its whole scope read and no relevant IDs.
+- "Searched, none in scope" is an answer, not a refusal: a content question with `min_citations = 0`, no relevant IDs and its whole scope read (`gold_is_complete`). There is no `not_found` refusal (2026-12-20).
 - A relevant ID cannot also be a distractor.
 - Ratio questions must state the denominator and the decimals.
 - Each composite pattern has its own required fields (`sql_to_rag`, `rag_to_sql`, `sql_gates_rag`, `parallel_compare`; added when the first question of each was written). A field of one pattern set on another is an error.
