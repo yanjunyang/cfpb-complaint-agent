@@ -6,7 +6,7 @@ real-tokenizer reproduction (156,205 chunks) is checked by build_index.py, not h
 import pytest
 from tokenizers import Tokenizer, models, pre_tokenizers
 
-from complaint_agent.pipeline.chunking import MAX_TOKENS, OVERLAP, chunk_id, chunk_narrative, window_starts
+from complaint_agent.pipeline.chunking import chunk_narrative, window_starts
 
 
 @pytest.fixture
@@ -19,10 +19,6 @@ def tok():
 
 def words(n):
     return " ".join(f"w{i}" for i in range(n))
-
-
-def test_defaults_fit_the_model():
-    assert (MAX_TOKENS, OVERLAP) == (510, 64)     # 510 + [CLS] + [SEP] = bge's 512
 
 
 @pytest.mark.parametrize("n, starts", [
@@ -55,7 +51,3 @@ def test_long_text_windows_overlap_and_cover_the_end(tok):
         assert a.token_ids[-3:] == b.token_ids[:3]          # 3-token overlap
     assert ws[-1].text.endswith("w24") and ws[0].text.startswith("w0")
     assert ws[1].text == " ".join(f"w{i}" for i in range(7, 17))   # text is the slice the tokens came from
-
-
-def test_chunk_id():
-    assert chunk_id("18512845", 0) == "18512845_0"

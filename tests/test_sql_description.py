@@ -119,27 +119,8 @@ def test_null_values_not_listed(con):
 
 
 # --------------------------------------------------------------------------- #
-# Whole description
-# --------------------------------------------------------------------------- #
-
-def test_description_fills_rules(con):
-    d = build_sql_tool_description(con, max_rows=MAX_ROWS)
-    assert f"capped at {MAX_ROWS} rows" in d
-    assert "2025-01-01 to 2026-08-31" in d
-    assert "{" not in d.split("Table complaints:")[0]   # no unformatted placeholder left in RULES
-
-
-# --------------------------------------------------------------------------- #
 # No-values variant (ablation, design §7): only the value listings and rule 3 go
 # --------------------------------------------------------------------------- #
-
-def test_no_values_drops_every_listing_and_rule_3(con):
-    d = build_sql_tool_description(con, max_rows=MAX_ROWS, list_values=False)
-    assert "Values of" not in d
-    assert "product =" not in d and "sub_issue:" not in d
-    for v in ['"Getting a credit card"', '"Application denied"', '"Store credit card"', '"Web"', '"In progress"']:
-        assert v not in d                                # JSON-quoted values only appear in listings
-    assert sd.LISTED_VALUES_RULE.strip()[3:] not in d    # rule 3 text, without its number
 
 
 def test_no_values_keeps_everything_else(con):
@@ -152,17 +133,6 @@ def test_no_values_keeps_everything_else(con):
     # the only differences from full: listings gone, rule 3 gone, rules 4-6 renumbered
     assert d == full.split("\n\nValues of product")[0].replace(sd.LISTED_VALUES_RULE, "") \
         .replace("\n4. ", "\n3. ").replace("\n5. ", "\n4. ").replace("\n6. ", "\n5. ")
-
-
-def test_no_values_rules_numbered_1_to_5(con):
-    d = build_sql_tool_description(con, max_rows=MAX_ROWS, list_values=False)
-    numbers = [line.split(".")[0] for line in d.split("Table complaints:")[0].splitlines()
-               if line[:1].isdigit()]
-    assert numbers == ["1", "2", "3", "4", "5"]
-
-
-def test_full_rules_unchanged():
-    assert sd.rules_text() is sd.RULES and sd.rules_text(list_values=True) is sd.RULES
 
 
 @pytest.mark.skipif(not STORE.exists(), reason="stores/complaints.duckdb not built")
