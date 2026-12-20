@@ -2,6 +2,15 @@
 
 After a freeze, only objective errors are fixed. Each entry: date, question ids, what changed, why, which run found it.
 
+## 2026-12-20 — RAG wired in; C-001 labels
+
+- C-001 (candidate): added 18244032 (Capital One) and 12186468 (Citi) to `relevant_ids_by_entity`. Both were
+  cited by the agent in all three runs of `runs/20261220-195415-rag-trial`; YJ read the narratives and
+  confirmed them against the relevance criterion. The set is still not complete (C-001 not pooled).
+- Not a test-set change, recorded here because the layer-1 entry below says the prompt is fixed: the system
+  prompt was changed once for the RAG layer (`73a7f45`: two sources instead of "only the complaints table").
+  Layer-1 results on the current agent are not comparable with the 2026-12-12 baseline.
+
 ## 2026-12-12 — layer 1 frozen
 
 - 45 layer-1 questions (34 statistic + 11 SQL-side refusals) set to `status = "frozen"`.
