@@ -108,7 +108,7 @@ def test_report_puts_repeats_side_by_side(tmp_path):
     assert report["stability"] == {"passed_every_repeat": 0, "failed_every_repeat": 1, "mixed": 1}
     assert report["runs"][0]["summary"]["by_type"] == {"statistic": {"passed": 1, "n": 2}}
     assert report["runs"][0]["summary"]["failures_by_category"] == {8: 1}            # synthesis_error
-    assert report["runs"][1]["summary"]["failures_by_category"] == {6: 1, 8: 1}      # tool_execution_error + synthesis_error
+    assert report["runs"][1]["summary"]["failures_by_category"] == {6: 1, 8: 1}      # tool_error + synthesis_error
     assert report["runs"][1]["summary"]["failures_by_subtype"] == {"sql_semantic": 1, "transcription": 1}
     assert report["pooled"]["failures_by_category_and_type"] == {"6|statistic": 1, "8|statistic": 2}
     assert report["runs"][0]["summary"]["latency_ms"] == {"n": 2, "p50": 1000, "p95": 3000, "max": 3000}
@@ -117,7 +117,7 @@ def test_report_puts_repeats_side_by_side(tmp_path):
 
     markdown = runner.render_markdown(report)
     assert "Passed per repeat: 1/2, 0/2 (range 0-1)" in markdown
-    assert "| 6 tool_execution_error | 0 | 1 |" in markdown and "| 8 synthesis_error | 1 | 1 |" in markdown
+    assert "| 6 tool_error | 0 | 1 |" in markdown and "| 8 synthesis_error | 1 | 1 |" in markdown
     assert "C-004" not in markdown                                                   # totals only by default
     assert "| C-004 | 1/2 |" in runner.render_markdown(report, per_question=True)
 

@@ -19,7 +19,7 @@ FAILURE_CATEGORIES: dict[int, tuple[str, str]] = {
     3: ("refusal_error",   "Refused an answerable question, or answered one that should be refused."),
     4: ("tool_selection",  "A required tool was not called."),
     5: ("missing_filter",  "A required filter was missing from the tool arguments."),
-    6: ("tool_execution_error", "A tool call failed: every SQL or RAG call errored, or the SQL result was truncated or computed the wrong thing."),
+    6: ("tool_error",      "A tool call failed: every SQL or RAG call errored, or the SQL result was truncated or computed the wrong thing."),
     7: ("retrieval_miss",  "Relevant complaints exist but were not retrieved."),
     8: ("synthesis_error", "Tool output was right, the final answer was not (misread or not grounded)."),
     9: ("fabrication",     "Answered without calling any tool."),
@@ -47,5 +47,5 @@ SUBTYPE_TO_CATEGORY: dict[str, int] = {
 }
 
 def category_key(n: int) -> str:
-    """6 -> 'tool_execution_error'. Raises KeyError for an unknown number."""
+    """6 -> 'tool_error'. Raises KeyError for an unknown number."""
     return FAILURE_CATEGORIES[n][0]
