@@ -43,6 +43,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Callable
 
+from complaint_agent.eval.grade_content import grade_content
 from complaint_agent.eval.grade_refusal import grade_refusal
 from complaint_agent.eval.grade_statistic import GradeResult, grade_statistic
 from complaint_agent.eval.taxonomy import FAILURE_CATEGORIES, category_key
@@ -59,6 +60,7 @@ RUNS = ROOT / "runs"
 GRADERS: dict[str, Callable[[Any, TraceRecord], GradeResult]] = {
     "statistic": grade_statistic,
     "refusal": grade_refusal,
+    "content": grade_content,
 }
 
 # Configurations for ablations (design §7). "full" passes nothing, so the agent takes its default path.
@@ -96,8 +98,9 @@ def variant_kwargs(variant: str, store: Path | None = None) -> dict[str, Any]:
 
 
 def is_gradable(q) -> bool:
-    """A grader exists for this question (content and composite questions have none yet, design §6)."""
-    return q.type in GRADERS
+    """A grader exists for this question type (composite questions have none yet, design §6), and its
+    labels are written: an unlabelled content question would fail every time, which is not a result."""
+    return q.type in GRADERS and q.status != "unlabelled"
 
 
 WARMUP_QUESTION = "How many rows does the complaints table have?"   # not a test-set question
@@ -381,6 +384,9 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
                                 "n_sql_error": sum(r["diagnostics"].get("n_sql_error", 0) for r in rows),
                                 "n_sql_empty": sum(r["diagnostics"].get("n_sql_empty", 0) for r in rows)},
         "ungrounded_but_correct": sum(bool(r["diagnostics"].get("ungrounded_but_correct")) for r in rows),
+        # content questions: passed, but also cited complaints outside the relevant set (lenient rule, §6)
+        "passed_with_irrelevant_citation": sum(bool(r["passed"] and r["diagnostics"].get("irrelevant_cited"))
+                                               for r in rows),
     }
 
 
@@ -554,7 +560,9 @@ def _diagnostics_section(report: dict[str, Any]) -> list[str]:
     return ["## Diagnostics (do not affect pass / fail)", "",
             f"- SQL self-correction, all repeats: {sc['corrected']}/{sc['with_error_or_empty']} question-runs "
             f"recovered after an error or an empty result ({sc['n_sql_error']} errors, {sc['n_sql_empty']} empty results).",
-            f"- Correct number that was not a SQL cell (failed as ungrounded): {report['pooled']['ungrounded_but_correct']}.", ""]
+            f"- Correct number that was not a SQL cell (failed as ungrounded): {report['pooled']['ungrounded_but_correct']}.",
+            f"- Content questions passed while also citing complaints outside the relevant set: "
+            f"{report['pooled'].get('passed_with_irrelevant_citation', 0)}.", ""]
 
 
 def _rank_from_slowest(k: int) -> str:
