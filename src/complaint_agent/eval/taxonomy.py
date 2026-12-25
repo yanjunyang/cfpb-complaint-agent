@@ -32,12 +32,12 @@ SUBTYPE_TO_CATEGORY: dict[str, int] = {
     "missed_refusal": 3,    # refused is not true for a refusal question
     "answer_after_refusal": 3, # refused = true and answer_value is not null
     "tool_selection": 4,    # tools were called, but the one the question needs never was (statistic: SQL, content: RAG)
-    "missing_filter": 5,    # content: RAG returned too few relevant complaints, and no RAG call carried all required filters
+    "missing_filter": 5,    # content: RAG did not return enough relevant complaints; every RAG call had a required filter missing or wrong
     "sql_execution": 6,     # every SQL call errored
     "rag_execution": 6,     # content: RAG was called, and every RAG call errored
     "sql_truncated": 6,     # failed, gold not in cells, and some successful call was truncated
     "sql_semantic": 6,      # answer is a cell, gold is not: the SQL computed the wrong thing
-    "retrieval_miss": 7,    # content: RAG returned too few relevant complaints although a RAG call carried all required filters
+    "retrieval_miss": 7,    # content: RAG did not return enough relevant complaints, although one RAG call had every required filter right
     "transcription": 8,     # gold is a cell, answer is a different cell: read the wrong cell
     "ungrounded_citation": 8,    # content: the final answer cites an id that no RAG call of this run returned
     "citation_in_empty_answer": 8, # content, min_citations = 0: the final answer cites a complaint, the right answer cites none

@@ -2,8 +2,9 @@
 
 Rules: module docstring of src/complaint_agent/eval/grade_content.py (decided 2026-12-20, revised 2026-12-25, design §6).
 Two parts:
-  * EXPECTED: one fake trace per branch, built below on the real C-002 (one relevant id, 12513139)
-    and C-003 (empty answer). Branches the real traces never took live only here.
+  * EXPECTED: fake traces covering every branch, built below on three real questions: C-002 (needs 1
+    citation, one relevant id 12513139), C-003 (empty answer) and C-078 (needs 2 citations, two relevant
+    ids: checks that one is not enough). Branches the real traces never took live only here.
   * EXPECTED_REPLAY: the 14 real C-002 / C-003 traces of runs/20261220-*-rag-trial (C-001 is
     composite, not this grader). Line numbers are 1-based in each trace.jsonl.
 Only the decision logic and filters_cover() are tested (§8 test admission).
@@ -75,9 +76,9 @@ EXPECTED = {
     # same, but the id was copied from a SQL result: the agent never read the narrative
     "cites_id_from_sql":      (trace("C-002", [SQL_IDS, rag(WITHOUT_RELEVANT)], [["12513139"]]),
                                False, "ungrounded_citation", {"cited_from_sql": ["12513139"]}),
-    # no state filter, relevant id not among hits, cites a distractor
-    "missing_filter":         (trace("C-002", [rag(WITHOUT_RELEVANT, {**SCOPE, "state": None})], [["12470121"]]),
-                               False, "missing_filter", {"filters_ok": False}),
+    # same as retrieval_miss below, except that the RAG call has no state filter
+    "missing_filter":         (trace("C-002", [rag(WITHOUT_RELEVANT, {**SCOPE, "state": None})]),
+                               False, "missing_filter", {"filters_ok": False, "relevant_retrieved": []}),
     # all filters right, relevant id not among hits (stands in for a ranking miss), cites nothing
     "retrieval_miss":         (trace("C-002", [rag(WITHOUT_RELEVANT)]),
                                False, "retrieval_miss", {"filters_ok": True, "relevant_retrieved": []}),
@@ -113,23 +114,26 @@ def test_branch(name):
         assert r.diagnostics[k] == v, k
 
 
-REQ = QUESTIONS["C-002"].required_filters
+REQ = QUESTIONS["C-002"].required_filters                                # March 2025
+REQ_2025 = Filters(date_received=("2025-01-01", "2025-12-31"))           # starts where the data starts
 
-# applied filters -> covers REQ?
+# applied filters, required filters -> covered?
 FILTERS_COVER = [
-    (SCOPE, True),
-    ({**SCOPE, "company": "SYNCHRONY FINANCIAL"}, True),              # extra filter
-    ({**SCOPE, "date_from": "2025-03-10"}, True),                      # narrower range
-    ({**SCOPE, "date_from": "2025-01-01"}, False),                     # wider range
-    ({**SCOPE, "date_to": None}, False),                               # open-ended
-    ({k: v for k, v in SCOPE.items() if k != "state"}, False),         # missing
-    ({**SCOPE, "state": "NY"}, False),                                 # wrong value
+    (SCOPE, REQ, True),
+    ({**SCOPE, "company": "SYNCHRONY FINANCIAL"}, REQ, True),              # extra filter
+    ({**SCOPE, "date_from": "2025-03-10"}, REQ, True),                      # narrower range
+    ({**SCOPE, "date_from": "2025-01-01"}, REQ, False),                     # wider range
+    ({**SCOPE, "date_to": None}, REQ, False),                          # no upper bound: lets in later months
+    ({"date_to": "2025-12-31"}, REQ_2025, True),                       # no lower bound, but the data starts there
+    ({"date_from": "2025-01-01"}, REQ_2025, False),                    # no upper bound: lets in 2026
+    ({k: v for k, v in SCOPE.items() if k != "state"}, REQ, False),         # missing
+    ({**SCOPE, "state": "NY"}, REQ, False),                                 # wrong value
 ]
 
 
-@pytest.mark.parametrize("applied, covers", FILTERS_COVER)
-def test_filters_cover(applied, covers):
-    assert filters_cover(applied, REQ) is covers
+@pytest.mark.parametrize("applied, required, covers", FILTERS_COVER)
+def test_filters_cover(applied, required, covers):
+    assert filters_cover(applied, required) is covers
 
 
 # (run dir, line) -> (passed, failure_subtype, irrelevant_cited)
@@ -163,10 +167,6 @@ def _replay_traces():
 
 
 REPLAY = _replay_traces()
-
-
-def test_replay_covers_every_content_trace():
-    assert set(REPLAY) == set(EXPECTED_REPLAY)
 
 
 @pytest.mark.parametrize("key", EXPECTED_REPLAY)

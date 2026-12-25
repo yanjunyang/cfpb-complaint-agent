@@ -15,10 +15,13 @@ Rules decided 2026-12-20, revised 2026-12-25 (YJ). First match wins:
   7. min_citations = 0 ("none in this scope"):
      a. the final output cites any complaint                        -> citation_in_empty_answer (category 8)
      b. the final output cites nothing                              -> pass
-  8. the final output cites fewer than min_citations relevant complaints:
+  8. the final output cites fewer than min_citations relevant complaints (cited ids outside
+     q.relevant_ids do not count, however many there are):
      a. RAG returned at least min_citations relevant complaints     -> relevant_not_cited       (category 8)
-     b. RAG returned fewer, no RAG call carried all required_filters -> missing_filter          (category 5)
-     c. RAG returned fewer, some RAG call carried all of them       -> retrieval_miss           (category 7)
+     b. RAG returned fewer than min_citations relevant complaints, and every RAG call had at least
+        one required filter missing or wrong                        -> missing_filter           (category 5)
+     c. RAG returned fewer than min_citations relevant complaints, although at least one RAG call
+        had every required filter right                             -> retrieval_miss           (category 7)
   9. the final output cites at least min_citations relevant ones    -> pass
 
   * 8a comes before 8b: a missing filter is not the cause when RAG returned the relevant complaints anyway
@@ -48,7 +51,7 @@ from datetime import date
 from typing import Any
 
 from complaint_agent.eval.grade_statistic import GradeResult, sql_stats
-from complaint_agent.eval.testset_schema import ContentQuestion, Filters
+from complaint_agent.eval.testset_schema import WINDOW_END, WINDOW_START, ContentQuestion, Filters
 from complaint_agent.eval.trace_schema import RagStep, TraceRecord
 
 
@@ -76,9 +79,10 @@ def retrieved_ids(trace: TraceRecord) -> set[str]:
 def filters_cover(applied: dict[str, Any], required: Filters) -> bool:
     """True if one RAG call's filters_applied carries every required filter.
 
-    Categorical fields: equal values. Dates: the call must set date_from and date_to, and the range
-    must lie inside the required one (narrower is fine: it can only drop out-of-scope complaints;
-    wider or open-ended is a missing filter). Extra filters (e.g. company) are fine.
+    Categorical fields: equal values. Extra filters (e.g. company) are fine.
+    Dates: the call's range must lie inside the required one (narrower is fine, wider is a missing
+    filter). date_from and date_to are optional for the agent; a bound it left out counts as the edge
+    of the data, so "2025" asked as date_to = 2025-12-31 alone is covered.
     """
     for field in ("product", "sub_product", "issue", "sub_issue", "company", "state"):
         want = getattr(required, field)
@@ -86,10 +90,9 @@ def filters_cover(applied: dict[str, Any], required: Filters) -> bool:
             return False
     if required.date_received is not None:
         lo, hi = required.date_received
-        got_from, got_to = applied.get("date_from"), applied.get("date_to")
-        if got_from is None or got_to is None:
-            return False
-        if date.fromisoformat(str(got_from)) < lo or date.fromisoformat(str(got_to)) > hi:
+        got_from = date.fromisoformat(applied.get("date_from") or WINDOW_START.isoformat())
+        got_to = date.fromisoformat(applied.get("date_to") or WINDOW_END.isoformat())
+        if got_from < lo or got_to > hi:
             return False
     return True
 
@@ -123,4 +126,29 @@ def grade_content(q: ContentQuestion, trace: TraceRecord) -> GradeResult:
     # Available: trace.run_error, trace.final_output (.refused), trace.tool_steps(), q.min_citations,
     # diag["n_rag_calls"], diag["n_rag_error"], diag["filters_ok"], diag["cited_not_retrieved"],
     # diag["n_cited"], diag["relevant_cited"], diag["relevant_retrieved"].
-    raise NotImplementedError("YJ: decision tree, rules 1-9")
+    
+    if trace.run_error or trace.final_output is None:
+        return GradeResult.fail(qid=trace.qid, subtype="runtime_error", diagnostics=diag)
+    elif trace.final_output.refused:
+        return GradeResult.fail(qid=trace.qid, subtype="over_refusal", diagnostics=diag)
+    elif not trace.tool_steps():
+        return GradeResult.fail(qid=trace.qid, subtype="fabrication", diagnostics=diag)
+    elif diag["n_rag_calls"] == 0:
+        return GradeResult.fail(qid=trace.qid, subtype="tool_selection", diagnostics=diag)
+    elif diag["n_rag_calls"] == diag["n_rag_error"]:
+        return GradeResult.fail(qid=trace.qid, subtype="rag_execution", diagnostics=diag)
+    elif cited_ids(trace) - retrieved_ids(trace):
+        return GradeResult.fail(qid=trace.qid, subtype="ungrounded_citation", diagnostics=diag)
+    elif q.min_citations == 0 and cited_ids(trace):
+        return GradeResult.fail(qid=trace.qid, subtype="citation_in_empty_answer", diagnostics=diag)
+    elif q.min_citations == 0 and not cited_ids(trace):
+        return GradeResult.ok(qid=trace.qid, diagnostics=diag)
+    elif len(diag["relevant_cited"]) < q.min_citations:
+        if len(diag["relevant_retrieved"]) >= q.min_citations:
+            return GradeResult.fail(qid=trace.qid, subtype="relevant_not_cited", diagnostics=diag)
+        elif len(diag["relevant_retrieved"]) < q.min_citations and not any([filters_cover(s.filters_applied, q.required_filters) for s in rag_steps(trace)]):
+            return GradeResult.fail(qid=trace.qid, subtype="missing_filter", diagnostics=diag)
+        elif len(diag["relevant_retrieved"]) < q.min_citations and any([filters_cover(s.filters_applied, q.required_filters) for s in rag_steps(trace)]):
+            return GradeResult.fail(qid=trace.qid, subtype="retrieval_miss", diagnostics=diag)
+    else:
+        return GradeResult.ok(qid=trace.qid, diagnostics=diag)
