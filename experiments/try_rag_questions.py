@@ -7,6 +7,9 @@ narrative, fetched back from Chroma by chunk_id (the trace keeps ids only). Trac
     uv run python experiments/try_rag_questions.py            # C-001 C-002 C-003
     uv run python experiments/try_rag_questions.py C-002      # any ids
     uv run python experiments/try_rag_questions.py -n 3       # each question 3 times
+    uv run python experiments/try_rag_questions.py --composite --quiet   # all composite questions, one line each
+
+--quiet prints one line per question and no gold: the trace is the product, it is read afterwards.
 """
 import argparse
 import json
@@ -14,13 +17,17 @@ from datetime import datetime
 from pathlib import Path
 
 from complaint_agent.agent.agent import ROOT, cfpb_Agent
-from complaint_agent.eval.testset_schema import load
+from complaint_agent.eval.testset_schema import agent_view, load
 
 ap = argparse.ArgumentParser()
 ap.add_argument("ids", nargs="*", default=["C-001", "C-002", "C-003"])
 ap.add_argument("-n", "--repeats", type=int, default=1)
+ap.add_argument("--composite", action="store_true", help="every composite question instead of ids")
+ap.add_argument("--quiet", action="store_true", help="one line per question; everything else is in the trace")
 cli = ap.parse_args()
 questions = {q.id: q for q in load(ROOT / "testset" / "candidates.jsonl")}
+if cli.composite:
+    cli.ids = [q.id for q in questions.values() if q.type == "composite" and q.status == "candidate"]
 stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
 out = ROOT / "runs" / f"{stamp}-rag-trial"
 agent = cfpb_Agent()
@@ -29,11 +36,16 @@ summary = []
 for rep in range(1, cli.repeats + 1):
   for qid in cli.ids:
     q = questions[qid]
-    rec = agent.invoke(question=q.question, stamp=stamp, qid=qid, eval_mode=True, trace_path=out)
+    view = agent_view(q)      # question + context_turns: a multi-turn question is meaningless without its history
+    rec = agent.invoke(question=view["question"], chat_hist=view["context_turns"], stamp=stamp, qid=qid,
+                       eval_mode=True, trace_path=out)
     tools = [s["tool"] for s in rec["steps"] if s["kind"] != "llm"]
     fo = rec["final_output"] or {}
     cited = sorted({c for cl in fo.get("claims", []) for c in cl.get("cited_ids", [])})
     summary.append((qid, rep, "+".join(tools) or "-", fo.get("refused"), fo.get("refusal_reason"), cited, rec["run_error"]))
+    if cli.quiet:
+        print(f"[{len(summary)}/{len(cli.ids) * cli.repeats}]", *summary[-1], flush=True)
+        continue
     print(f"\n{'=' * 100}\n{qid} ({q.type}) run {rep}/{cli.repeats}\nQ: {q.question}\n")
     for s in rec["steps"]:
         if s["kind"] == "llm":
