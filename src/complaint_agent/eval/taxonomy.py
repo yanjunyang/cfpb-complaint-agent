@@ -19,7 +19,7 @@ FAILURE_CATEGORIES: dict[int, tuple[str, str]] = {
     3: ("refusal_error",   "Refused an answerable question, or answered one that should be refused."),
     4: ("tool_selection",  "A required tool was not called."),
     5: ("missing_filter",  "A required filter was missing from the tool arguments."),
-    6: ("sql_error",       "SQL failed, was truncated, or computed the wrong thing."),
+    6: ("tool_execution_error", "A tool call failed: every SQL or RAG call errored, or the SQL result was truncated or computed the wrong thing."),
     7: ("retrieval_miss",  "Relevant complaints exist but were not retrieved."),
     8: ("synthesis_error", "Tool output was right, the final answer was not (misread or not grounded)."),
     9: ("fabrication",     "Answered without calling any tool."),
@@ -31,20 +31,21 @@ SUBTYPE_TO_CATEGORY: dict[str, int] = {
     "over_refusal": 3,      # refused a question that has an answer
     "missed_refusal": 3,    # refused is not true for a refusal question
     "answer_after_refusal": 3, # refused = true and answer_value is not null
-    "tool_selection": 4,    # tools were called, but not the one the question needs (SQL / a successful RAG call)
-    "missing_filter": 5,    # content: too few relevant citations, and no RAG call carried the required filters
+    "tool_selection": 4,    # tools were called, but the one the question needs never was (statistic: SQL, content: RAG)
+    "missing_filter": 5,    # content: RAG returned too few relevant complaints, and no RAG call carried all required filters
     "sql_execution": 6,     # every SQL call errored
+    "rag_execution": 6,     # content: RAG was called, and every RAG call errored
     "sql_truncated": 6,     # failed, gold not in cells, and some successful call was truncated
     "sql_semantic": 6,      # answer is a cell, gold is not: the SQL computed the wrong thing
-    "retrieval_miss": 7,    # content: too few relevant citations, and the relevant complaints were never retrieved
+    "retrieval_miss": 7,    # content: RAG returned too few relevant complaints although a RAG call carried all required filters
     "transcription": 8,     # gold is a cell, answer is a different cell: read the wrong cell
-    "citation_not_retrieved": 8, # content: cites an id that no RAG call of this run returned
-    "irrelevant_citation": 8,    # content, empty answer: cites any complaint
-    "relevant_not_cited": 8,     # content: relevant complaints were retrieved but not cited
+    "ungrounded_citation": 8,    # content: the final answer cites an id that no RAG call of this run returned
+    "citation_in_empty_answer": 8, # content, min_citations = 0: the final answer cites a complaint, the right answer cites none
+    "relevant_not_cited": 8,     # content: RAG returned enough relevant complaints, the final answer cites too few of them
     "ungrounded": 8,        # answer is not any cell (computed by the LLM, copied from context, missing)
     "fabrication": 9,       # no tool called at all
 }
 
 def category_key(n: int) -> str:
-    """6 -> 'sql_error'. Raises KeyError for an unknown number."""
+    """6 -> 'tool_execution_error'. Raises KeyError for an unknown number."""
     return FAILURE_CATEGORIES[n][0]

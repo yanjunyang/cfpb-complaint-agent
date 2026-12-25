@@ -2,21 +2,28 @@
 
     grade_content(question, trace) -> GradeResult(passed, failure_category, failure_subtype, diagnostics)
 
-Rules decided 2026-12-20 (YJ). First match wins:
-  1. run_error set, or no final output                        -> runtime_error          (category 1)
-  2. refused = true                                            -> over_refusal           (category 3)
-  3. no tool called                                            -> fabrication            (category 9)
-  4. no successful RAG call                                    -> tool_selection         (category 4)
-  5. a cited id is in no hit of this run's successful RAG calls -> citation_not_retrieved (category 8)
-  Empty answer (min_citations = 0: "none in this scope"):
-  6e. any citation at all                                      -> irrelevant_citation    (category 8)
-  Otherwise (min_citations >= 1):
-  6. fewer than min_citations distinct relevant ids cited, labelled by cause:
-     a. no successful RAG call covers required_filters         -> missing_filter         (category 5)
-     b. fewer than min_citations relevant ids ever retrieved    -> retrieval_miss         (category 7)
-     c. retrieved but not cited                                 -> relevant_not_cited     (category 8)
-  7. otherwise                                                 -> pass
+Terms: "returned" = the complaint is a hit of a successful RAG call of this run, so the agent saw it.
+"Cited" = the id is in final_output.claims[].cited_ids. "Relevant" = the id is in q.relevant_ids.
 
+Rules decided 2026-12-20, revised 2026-12-25 (YJ). First match wins:
+  1. the run has run_error, or no final output                      -> runtime_error            (category 1)
+  2. the final output has refused = true                            -> over_refusal             (category 3)
+  3. the agent called no tool                                       -> fabrication              (category 9)
+  4. the agent called tools, but never RAG                          -> tool_selection           (category 4)
+  5. the agent called RAG, and every RAG call errored               -> rag_execution            (category 6)
+  6. the final output cites an id that no RAG call returned         -> ungrounded_citation      (category 8)
+  7. min_citations = 0 ("none in this scope"):
+     a. the final output cites any complaint                        -> citation_in_empty_answer (category 8)
+     b. the final output cites nothing                              -> pass
+  8. the final output cites fewer than min_citations relevant complaints:
+     a. RAG returned at least min_citations relevant complaints     -> relevant_not_cited       (category 8)
+     b. RAG returned fewer, no RAG call carried all required_filters -> missing_filter          (category 5)
+     c. RAG returned fewer, some RAG call carried all of them       -> retrieval_miss           (category 7)
+  9. the final output cites at least min_citations relevant ones    -> pass
+
+  * 8a comes before 8b: a missing filter is not the cause when RAG returned the relevant complaints anyway
+    (same reasoning as sql_truncated in grade_statistic). 8b is an inference: it does not prove that
+    the filter would have brought the complaint back.
   * Lenient on extras: citing complaints outside the relevant set does not fail a min_citations >= 1
     question (YJ 2026-12-20). They are recorded as diagnostics (irrelevant_cited, distractor_cited),
     so "led with a distractor" shows up in the report, not in the 0/1.
@@ -24,12 +31,14 @@ Rules decided 2026-12-20 (YJ). First match wins:
     also a complaint cited as a counter-example (the grader cannot tell why an id was cited).
   * Structured fields only, never the claims text (same contract as grade_refusal). "Says that none
     was found in this scope" is not checked: left to the faithfulness judge (design §6, 2027.01).
-  * Filters are not scored. They only label a failure (6a) and are reported as filters_ok. A cited
+  * Filters are not scored. They only label a failure (8b) and are reported as filters_ok. A cited
     complaint outside required_filters is therefore not caught either (only relevant ids are in scope).
   * summary questions use the same rules (no completeness check).
-  * Not covered yet (no trace has shown them): every RAG call erroring is graded as tool_selection
-    by rule 4; a tool-level short result (hnsw_short, fewer hits than min(n_eligible, k)) is not
-    separated from retrieval_miss.
+  * Rule 6 is synthesis_error, not fabrication: tools were called, and it mirrors "ungrounded" in
+    grade_statistic (the answer is in no tool output). cited_from_sql tells an id copied from a SQL
+    result, whose narrative the agent never read, from an invented one.
+  * Not covered yet (no trace has shown it): a tool-level short result (hnsw_short, fewer hits than
+    min(n_eligible, k)) is not separated from retrieval_miss.
   * Labels come from the test set: a citation outside a pooled (not gold_is_complete) relevant set
     counts as not relevant (design §5, "not in the pool = not relevant").
 """
@@ -88,6 +97,7 @@ def filters_cover(applied: dict[str, Any], required: Filters) -> bool:
 def content_diagnostics(q: ContentQuestion, trace: TraceRecord) -> dict[str, Any]:
     """Everything the decision tree needs, plus trajectory diagnostics. Never decides pass/fail."""
     cited, retrieved, relevant = cited_ids(trace), retrieved_ids(trace), set(q.relevant_ids)
+    sql_cells = {str(v) for s in trace.sql_steps() if s.output is not None for row in s.output.rows for v in row}
     return {
         **sql_stats(trace),                       # same keys as the other graders: the report pools them
         "n_rag_calls": len(rag_steps(trace, ok_only=False)),
@@ -95,6 +105,7 @@ def content_diagnostics(q: ContentQuestion, trace: TraceRecord) -> dict[str, Any
         "filters_ok": any(filters_cover(s.filters_applied, q.required_filters) for s in rag_steps(trace)),
         "n_cited": len(cited),
         "cited_not_retrieved": sorted(cited - retrieved),
+        "cited_from_sql": sorted((cited - retrieved) & sql_cells),
         "relevant_cited": sorted(cited & relevant),
         "relevant_retrieved": sorted(retrieved & relevant),
         "irrelevant_cited": sorted(cited - relevant),
@@ -103,7 +114,7 @@ def content_diagnostics(q: ContentQuestion, trace: TraceRecord) -> dict[str, Any
 
 
 # --------------------------------------------------------------------------- #
-# Decision tree (YJ writes; design §8). Rules 1-7 in the module docstring.
+# Decision tree (YJ writes; design §8). Rules 1-9 in the module docstring.
 # --------------------------------------------------------------------------- #
 
 def grade_content(q: ContentQuestion, trace: TraceRecord) -> GradeResult:
@@ -112,4 +123,4 @@ def grade_content(q: ContentQuestion, trace: TraceRecord) -> GradeResult:
     # Available: trace.run_error, trace.final_output (.refused), trace.tool_steps(), q.min_citations,
     # diag["n_rag_calls"], diag["n_rag_error"], diag["filters_ok"], diag["cited_not_retrieved"],
     # diag["n_cited"], diag["relevant_cited"], diag["relevant_retrieved"].
-    raise NotImplementedError("YJ: decision tree, rules 1-7")
+    raise NotImplementedError("YJ: decision tree, rules 1-9")

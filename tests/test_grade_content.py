@@ -1,6 +1,6 @@
 """Spec for the content grader: grade_content(question, trace) -> GradeResult.
 
-Rules: module docstring of src/complaint_agent/eval/grade_content.py (decided 2026-12-20, design §6).
+Rules: module docstring of src/complaint_agent/eval/grade_content.py (decided 2026-12-20, revised 2026-12-25, design §6).
 Two parts:
   * EXPECTED: one fake trace per branch, built below on the real C-002 (one relevant id, 12513139)
     and C-003 (empty answer). Branches the real traces never took live only here.
@@ -35,6 +35,8 @@ def rag(hits, filters=SCOPE, error=None):
 SQL = {"kind": "tool", "tool": "sql", "args": {"query": "SELECT COUNT(*) FROM complaints"},
        "output": {"columns": ["n"], "rows": [[12]]}, "latency_ms": 3}
 
+SQL_IDS = {**SQL, "output": {"columns": ["complaint_id"], "rows": [["12513139"]]}}
+
 
 def trace(qid, steps, cites=None, refused=False, run_error=None):
     final = None if run_error else {
@@ -46,6 +48,9 @@ def trace(qid, steps, cites=None, refused=False, run_error=None):
                                        "run_error": run_error})
 
 
+_F078 = QUESTIONS["C-078"].required_filters.model_dump(mode="json", exclude_none=True)
+_D078 = _F078.pop("date_received")
+SCOPE_078 = {**_F078, "date_from": _D078[0], "date_to": _D078[1]}
 WITHOUT_RELEVANT = [h for h in IN_SCOPE if h != "12513139"]
 
 # name -> (trace, passed, failure_subtype, diagnostics that must hold)
@@ -57,10 +62,19 @@ EXPECTED = {
     "no_tool":                (trace("C-003", []), False, "fabrication", {"n_rag_calls": 0}),
     "sql_only":               (trace("C-002", [SQL], [["12513139"]]), False, "tool_selection", {"n_sql_calls": 1}),
     "rag_all_errored":        (trace("C-002", [rag([], error="unknown company")]),
-                               False, "tool_selection", {"n_rag_error": 1}),
-    # cites the relevant id, but this run never retrieved it: rule 5 before anything else
+                               False, "rag_execution", {"n_rag_calls": 1, "n_rag_error": 1}),
+    # empty answer after RAG only errored: must not reach "cites nothing -> pass"
+    "empty_rag_all_errored":  (trace("C-003", [rag([], error="unknown company")]),
+                               False, "rag_execution", {"n_cited": 0}),
+    # one error, then a good call: the error does not matter
+    "rag_error_then_ok":      (trace("C-002", [rag([], error="unknown company"), rag(IN_SCOPE)], [["12513139"]]),
+                               True, None, {"n_rag_error": 1}),
+    # cites the relevant id, but no RAG call of this run returned it (rule 6)
     "cites_unretrieved":      (trace("C-002", [rag(WITHOUT_RELEVANT)], [["12513139"]]),
-                               False, "citation_not_retrieved", {"cited_not_retrieved": ["12513139"]}),
+                               False, "ungrounded_citation", {"cited_not_retrieved": ["12513139"], "cited_from_sql": []}),
+    # same, but the id was copied from a SQL result: the agent never read the narrative
+    "cites_id_from_sql":      (trace("C-002", [SQL_IDS, rag(WITHOUT_RELEVANT)], [["12513139"]]),
+                               False, "ungrounded_citation", {"cited_from_sql": ["12513139"]}),
     # no state filter, relevant id not among hits, cites a distractor
     "missing_filter":         (trace("C-002", [rag(WITHOUT_RELEVANT, {**SCOPE, "state": None})], [["12470121"]]),
                                False, "missing_filter", {"filters_ok": False}),
@@ -69,16 +83,24 @@ EXPECTED = {
                                False, "retrieval_miss", {"filters_ok": True, "relevant_retrieved": []}),
     "relevant_not_cited":     (trace("C-002", [rag(IN_SCOPE)], [["12470121"]]),
                                False, "relevant_not_cited", {"relevant_retrieved": ["12513139"]}),
+    # no state filter, but RAG returned the relevant id anyway: the filter is not the cause (8a before 8b)
+    "not_cited_no_filter":    (trace("C-002", [rag(IN_SCOPE, {**SCOPE, "state": None})], [["12470121"]]),
+                               False, "relevant_not_cited", {"filters_ok": False}),
     # lenient: a distractor next to the relevant id still passes, and is reported
     "pass_with_distractor":   (trace("C-002", [rag(IN_SCOPE)], [["12470121"], ["12513139"]]),
                                True, None, {"irrelevant_cited": ["12470121"], "distractor_cited": ["12470121"]}),
     # filters are not scored: the right citation without the state filter passes
     "pass_without_filter":    (trace("C-002", [rag(IN_SCOPE, {**SCOPE, "state": None})], [["12513139"]]),
                                True, None, {"filters_ok": False}),
+    # C-078 needs 2 citations and has 2 relevant ids: one is not enough
+    "one_of_two_cited":       (trace("C-078", [rag(["14478843", "14712668"], SCOPE_078)], [["14478843"]]),
+                               False, "relevant_not_cited", {"relevant_cited": ["14478843"]}),
+    "one_of_two_returned":    (trace("C-078", [rag(["14478843"], SCOPE_078)], [["14478843"]]),
+                               False, "retrieval_miss", {"filters_ok": True}),
     "empty_pass":             (trace("C-003", [rag(IN_SCOPE)]), True, None, {"n_cited": 0}),
     # strict on empty answers: a complaint cited as a counter-example fails
     "empty_cites_distractor": (trace("C-003", [rag(IN_SCOPE)], [["12470121"]]),
-                               False, "irrelevant_citation", {"irrelevant_cited": ["12470121"]}),
+                               False, "citation_in_empty_answer", {"irrelevant_cited": ["12470121"]}),
 }
 
 
@@ -125,7 +147,7 @@ EXPECTED_REPLAY = {
     (NEW, 2):    (True,  None,                  ["12470121"]),   # led with the distractor
     (NEW, 3):    (True,  None,                  []),
     (NEW, 5):    (True,  None,                  []),
-    (NEW, 6):    (False, "irrelevant_citation", ["12470121"]),   # cited as a counter-example
+    (NEW, 6):    (False, "citation_in_empty_answer", ["12470121"]),   # cited as a counter-example
     (NEW, 8):    (True,  None,                  ["12470121"]),   # led with the distractor
     (NEW, 9):    (True,  None,                  []),
 }
