@@ -1,19 +1,22 @@
 """Spec for the content grader: grade_content(question, trace) -> GradeResult.
 
-Rules: module docstring of src/complaint_agent/eval/grade_content.py (decided 2026-12-20, revised 2026-12-25, design §6).
+Rules: module docstring of src/complaint_agent/eval/grade_content.py (decided 2026-12-20, revised 2026-12-26, design §6).
 Two parts:
   * EXPECTED: fake traces covering every branch, built below on three real questions: C-002 (needs 1
     citation, one relevant id 12513139), C-003 (empty answer) and C-078 (needs 2 citations, two relevant
     ids: checks that one is not enough). Branches the real traces never took live only here.
   * EXPECTED_REPLAY: the 14 real C-002 / C-003 traces of runs/20261220-*-rag-trial (C-001 is
-    composite, not this grader). Line numbers are 1-based in each trace.jsonl.
-Only the decision logic and filters_cover() are tested (§8 test admission).
+    composite, not this grader), and the six empty-answer questions of the 20261226 layer-2 trial.
+    Line numbers are 1-based in each trace.jsonl.
+  * SAYS_NONE_FOUND: wordings that are in no committed trace, among them two real wrong "Yes" answers.
+Only the decision logic, filters_cover() and says_none_found() are tested (§8 test admission).
 """
+from itertools import zip_longest
 from pathlib import Path
 
 import pytest
 
-from complaint_agent.eval.grade_content import filters_cover, grade_content
+from complaint_agent.eval.grade_content import filters_cover, grade_content, says_none_found
 from complaint_agent.eval.testset_schema import Filters, load
 from complaint_agent.eval.trace_schema import TraceRecord, load_traces
 
@@ -39,9 +42,13 @@ SQL = {"kind": "tool", "tool": "sql", "args": {"query": "SELECT COUNT(*) FROM co
 SQL_IDS = {**SQL, "output": {"columns": ["complaint_id"], "rows": [["12513139"]]}}
 
 
-def trace(qid, steps, cites=None, refused=False, run_error=None):
+NONE = "I found no narrative saying this."
+YES = "Yes. One consumer said this."
+
+
+def trace(qid, steps, cites=None, refused=False, run_error=None, texts=("...",)):
     final = None if run_error else {
-        "claims": [{"text": "...", "cited_ids": c} for c in (cites or [[]])],
+        "claims": [{"text": t, "cited_ids": c} for t, c in zip_longest(texts, cites or [[]], fillvalue="...")],
         "answer_value": None, "refused": refused,
         "refusal_reason": "out_of_data_scope" if refused else None}
     return TraceRecord.model_validate({"run_id": "fake", "qid": qid, "model": "fake",
@@ -98,10 +105,18 @@ EXPECTED = {
                                False, "relevant_not_cited", {"relevant_cited": ["14478843"]}),
     "one_of_two_returned":    (trace("C-078", [rag(["14478843"], SCOPE_078)], [["14478843"]]),
                                False, "retrieval_miss", {"filters_ok": True}),
-    "empty_pass":             (trace("C-003", [rag(IN_SCOPE)]), True, None, {"n_cited": 0}),
-    # strict on empty answers: a complaint cited as a counter-example fails
-    "empty_cites_distractor": (trace("C-003", [rag(IN_SCOPE)], [["12470121"]]),
-                               False, "citation_in_empty_answer", {"irrelevant_cited": ["12470121"]}),
+    "empty_pass":             (trace("C-003", [rag(IN_SCOPE)], texts=[NONE]), True, None, {"n_cited": 0}),
+    # says none found and cites the near miss it ruled out: right, the citation is a diagnostic
+    "empty_none_with_cite":   (trace("C-003", [rag(IN_SCOPE)], [["12470121"]], texts=[NONE]),
+                               True, None, {"distractor_cited": ["12470121"]}),
+    # takes a near miss for a match
+    "empty_yes":              (trace("C-003", [rag(IN_SCOPE)], [["12470121"]], texts=[YES]),
+                               False, "false_yes", {"says_none_found": False}),
+    # cites nothing, but does not say that none was found either
+    "empty_not_stated":       (trace("C-003", [rag(IN_SCOPE)]), False, "false_yes", {"n_cited": 0}),
+    # rule 6 comes first, also for an answer that says none found
+    "empty_cites_unretrieved": (trace("C-003", [rag(IN_SCOPE)], [["999"]], texts=[NONE]),
+                               False, "ungrounded_citation", {}),
 }
 
 
@@ -136,9 +151,29 @@ def test_filters_cover(applied, required, covers):
     assert filters_cover(applied, required) is covers
 
 
+# claims -> says none found? The first two are the wrong answers of the 2026-11-17 gpt-5.4-mini trial, shortened.
+SAYS_NONE_FOUND = [
+    (["Yes. At least one consumer said an ATM kept their card; the ATM said it couldn't read the card."], False),   # C-075
+    (["There were complaints on this sub-issue.", "Yes. At least one consumer said Citi lowered their credit "
+      "limit after a payment; others said they had not missed payments."], False),                                  # C-079
+    (["There were 6 complaints to review.", "Among the reviewed narratives, I found no consumer saying this."], True),
+    (["Yes. One consumer said this.", "I did not find a second example."], False),
+    (["The available narratives did not say this."], True),
+    ([], False),
+]
+
+
+@pytest.mark.parametrize("texts, expected", SAYS_NONE_FOUND)
+def test_says_none_found(texts, expected):
+    t = trace("C-003", [rag(IN_SCOPE)], cites=[[] for _ in texts], texts=texts)
+    t.final_output.claims = t.final_output.claims[:len(texts)]
+    assert says_none_found(t) is expected
+
+
 # (run dir, line) -> (passed, failure_subtype, irrelevant_cited)
 OLD = "20261220-194022-rag-trial", "20261220-194631-rag-trial"    # prompt before 2026-12-20 fix
 NEW = "20261220-195415-rag-trial"
+L2 = "20261226-014218-l2-trial-content-r1-gpt-6.1-terra-low"
 EXPECTED_REPLAY = {
     (OLD[0], 2): (True,  None,                  []),
     (OLD[0], 3): (False, "over_refusal",        []),
@@ -151,15 +186,22 @@ EXPECTED_REPLAY = {
     (NEW, 2):    (True,  None,                  ["12470121"]),   # led with the distractor
     (NEW, 3):    (True,  None,                  []),
     (NEW, 5):    (True,  None,                  []),
-    (NEW, 6):    (False, "citation_in_empty_answer", ["12470121"]),   # cited as a counter-example
+    (NEW, 6):    (True,  None,                  ["12470121"]),   # says none found, cites a counter-example
     (NEW, 8):    (True,  None,                  ["12470121"]),   # led with the distractor
     (NEW, 9):    (True,  None,                  []),
+    # empty-answer questions of the layer-2 trial: C-003, C-075, C-077, C-079, C-083, C-085
+    (L2, 2):     (True,  None,                  []),
+    (L2, 4):     (True,  None,                  ["18748535"]),
+    (L2, 6):     (True,  None,                  ["11380852", "11558325", "11930343", "12549688", "16786745", "18254628"]),
+    (L2, 8):     (True,  None,                  []),
+    (L2, 12):    (True,  None,                  ["21910103", "22376292"]),
+    (L2, 14):    (True,  None,                  ["22118093", "22238687", "22372834"]),
 }
 
 
 def _replay_traces():
     out = {}
-    for d in (*OLD, NEW):
+    for d in (*OLD, NEW, L2):
         for n, t in enumerate(load_traces(ROOT / "runs" / d / "trace.jsonl"), 1):
             if QUESTIONS[t.qid].type == "content":
                 out[(d, n)] = t
