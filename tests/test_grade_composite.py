@@ -130,7 +130,8 @@ EXPECTED = {
     "r2s_guess_then_check": (trace("C-098", [GUESS, CASH_APP_IN_BLOCK, FINAL], value=3575.0), True, None),
     "r2s_from_memory":      (trace("C-098", [GUESS, FINAL], value=3575.0), False, "tool_selection"),
     "r2s_not_in_hits":      (trace("C-098", [rag("C-098", None, ["900"]), FINAL], value=3575.0), False, "entity_unsupported"),
-    "r2s_checked_too_late": (trace("C-098", [GUESS, FINAL, CASH_APP_IN_BLOCK], value=3575.0), False, "entity_unsupported"),
+    # counts first, confirms in the narratives afterwards: the order does not matter (YJ 2026-12-26)
+    "r2s_count_then_check": (trace("C-098", [GUESS, FINAL, CASH_APP_IN_BLOCK], value=3575.0), True, None),
     "r2s_wrong_number":     (trace("C-098", [CASH_APP, sql("SELECT COUNT(*) FROM complaints", [[4105]])], value=4105.0),
                              False, "sql_semantic"),
 }

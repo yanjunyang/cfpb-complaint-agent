@@ -32,7 +32,7 @@ parallel_compare:
 
 rag_to_sql:
   6. the number, graded like a statistic question (number_result)   -> its subtype
-  7. the resolved entity is in no RAG hit before the final SQL      -> entity_unsupported   (8)
+  7. the resolved entity is in no RAG hit, before or after the count -> entity_unsupported  (8)
 
   * Extra irrelevant citations never fail (as in grade_content); two diagnostics tell a complaint labelled
     not relevant from one nobody has labelled (cited_unlabelled: a person has to look).
@@ -50,7 +50,7 @@ from typing import Any, Callable
 from complaint_agent.eval.grade_content import cited_ids, filters_cover, retrieved_ids
 from complaint_agent.eval.grade_statistic import GradeResult, collect_cells, grade_statistic, normalize, sql_stats
 from complaint_agent.eval.testset_schema import CompositeQuestion
-from complaint_agent.eval.trace_schema import RagStep, SqlStep, TraceRecord
+from complaint_agent.eval.trace_schema import RagStep, SqlStep, TraceRecord  # RagStep, SqlStep: for found_by_counting
 
 ROOT = Path(__file__).resolve().parents[3]
 STORE = ROOT / "stores" / "complaints.duckdb"
@@ -129,14 +129,9 @@ def number_result(q: CompositeQuestion, trace: TraceRecord) -> GradeResult:
     return grade_statistic(SimpleNamespace(id=q.id, answer_type="number", decimals=None, gold_answer=q.gold_answer), trace)
 
 
-def entity_in_earlier_hits(q: CompositeQuestion, trace: TraceRecord, entity_of: EntityOf) -> bool:
-    """rag_to_sql: a RAG hit before the final SQL belongs to the resolved entity. The final SQL is the
-    last call that returned gold_answer; without one, every hit counts."""
-    steps, gold = trace.tool_steps(), normalize(q.gold_answer, "number", None)
-    final = max((i for i, s in enumerate(steps) if isinstance(s, SqlStep) and s.output is not None
-                 and any(normalize(v, "number", None) == gold for row in s.output.rows for v in row)), default=len(steps))
-    return any(entity_of(h.complaint_id, q.entity_field) == q.resolved_entity
-               for s in steps[:final] if isinstance(s, RagStep) for h in s.hits)
+def entity_in_hits(q: CompositeQuestion, trace: TraceRecord, entity_of: EntityOf) -> bool:
+    """rag_to_sql: some RAG hit of this run belongs to the resolved entity, before or after the count."""
+    return any(entity_of(i, q.entity_field) == q.resolved_entity for i in retrieved_ids(trace))
 
 
 def composite_diagnostics(q: CompositeQuestion, trace: TraceRecord, entity_of: EntityOf) -> dict[str, Any]:
@@ -154,8 +149,7 @@ def composite_diagnostics(q: CompositeQuestion, trace: TraceRecord, entity_of: E
         "entities": entity_facts(q, trace) if q.composite_pattern != "rag_to_sql" else {},
         "counts_in_claims": all(n in in_claims for n in gold_counts(q)),
         "counts_in_sql": all(normalize(n, "number", None) in cells for n in gold_counts(q)),
-        "entity_in_earlier_hits": (entity_in_earlier_hits(q, trace, entity_of)
-                                   if q.composite_pattern == "rag_to_sql" else None),
+        "entity_in_hits": entity_in_hits(q, trace, entity_of) if q.composite_pattern == "rag_to_sql" else None,
         # rag_to_sql labels no relevance, so its citations are neither
         "cited_labelled_irrelevant": sorted((cited - relevant) & labelled) if q.min_citations_per_entity else [],
         "cited_unlabelled": sorted(cited - relevant - labelled) if q.min_citations_per_entity else [],
@@ -172,6 +166,6 @@ def grade_composite(q: CompositeQuestion, trace: TraceRecord, entity_of: EntityO
     # Available: trace.run_error, trace.final_output (.refused), trace.tool_steps(), q.composite_pattern,
     # q.min_citations_per_entity, number_result(q, trace) (.passed, .failure_subtype), SUBTYPE_TO_CATEGORY,
     # diag["n_sql_calls"], diag["n_sql_error"], diag["n_rag_calls"], diag["n_rag_error"], diag["any_truncated"],
-    # diag["cited_not_retrieved"], diag["counts_in_claims"], diag["counts_in_sql"], diag["entity_in_earlier_hits"],
+    # diag["cited_not_retrieved"], diag["counts_in_claims"], diag["counts_in_sql"], diag["entity_in_hits"],
     # diag["entities"][entity]: "used", "found_by_counting", "relevant_cited", "relevant_retrieved", "filters_ok".
     raise NotImplementedError("Claude writes this")

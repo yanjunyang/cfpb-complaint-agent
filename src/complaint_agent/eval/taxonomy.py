@@ -41,7 +41,7 @@ SUBTYPE_TO_CATEGORY: dict[str, int] = {
     "transcription": 8,     # gold is a cell, answer is a different cell: read the wrong cell
     "ungrounded_citation": 8,    # content: the final answer cites an id that no RAG call of this run returned
     "false_yes": 8,         # content, min_citations = 0: the final answer does not say that none was found, or says "Yes"
-    "entity_unsupported": 8,     # composite: the right entity, but not found by counting (sql_to_rag) or in no earlier RAG hit (rag_to_sql)
+    "entity_unsupported": 8,     # composite: the right entity, but not found by counting (sql_to_rag) or in no RAG hit (rag_to_sql)
     "value_not_reported": 8,     # composite, parallel_compare: SQL returned both counts, the claims text lacks one
     "relevant_not_cited": 8,     # content: RAG returned enough relevant complaints, the final answer cites too few of them
     "ungrounded": 8,        # answer is not any cell (computed by the LLM, copied from context, missing)
