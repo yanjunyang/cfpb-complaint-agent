@@ -143,6 +143,10 @@ class TraceRecord(Strict):
     def sql_steps(self) -> list[SqlStep]:
         return [s for s in self.steps if isinstance(s, SqlStep)]
 
+    def rag_steps(self, ok_only: bool = False) -> list[RagStep]:
+        """RAG calls in order, failed ones included (like sql_steps). ok_only: drop those that returned an error."""
+        return [s for s in self.steps if isinstance(s, RagStep) and not (ok_only and s.error is not None)]
+
     def tool_steps(self) -> list[SqlStep | RagStep]:
         return [s for s in self.steps if isinstance(s, (SqlStep, RagStep))]
 
