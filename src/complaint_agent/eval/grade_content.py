@@ -5,7 +5,7 @@
 Terms: "returned" = the complaint is a hit of a successful RAG call of this run, so the agent saw it.
 "Cited" = the id is in final_output.claims[].cited_ids. "Relevant" = the id is in q.relevant_ids.
 
-Rules decided 2026-12-20, revised 2026-12-25 (YJ). First match wins:
+Rules decided 2026-12-20, revised 2026-12-25 and 2026-12-26 (YJ). First match wins:
   1. the run has run_error, or no final output                      -> runtime_error            (category 1)
   2. the final output has refused = true                            -> over_refusal             (category 3)
   3. the agent called no tool                                       -> fabrication              (category 9)
@@ -13,8 +13,8 @@ Rules decided 2026-12-20, revised 2026-12-25 (YJ). First match wins:
   5. the agent called RAG, and every RAG call errored               -> rag_execution            (category 6)
   6. the final output cites an id that no RAG call returned         -> ungrounded_citation      (category 8)
   7. min_citations = 0 ("none in this scope"):
-     a. the final output cites any complaint                        -> citation_in_empty_answer (category 8)
-     b. the final output cites nothing                              -> pass
+     a. the claims do not say that none was found, or one says "Yes" -> false_yes               (category 8)
+     b. the claims say that none was found                          -> pass, whatever is cited
   8. the final output cites fewer than min_citations relevant complaints (cited ids outside
      q.relevant_ids do not count, however many there are):
      a. RAG returned at least min_citations relevant complaints     -> relevant_not_cited       (category 8)
@@ -30,10 +30,11 @@ Rules decided 2026-12-20, revised 2026-12-25 (YJ). First match wins:
   * Lenient on extras: citing complaints outside the relevant set does not fail a min_citations >= 1
     question (YJ 2026-12-20). They are recorded as diagnostics (irrelevant_cited, distractor_cited),
     so "led with a distractor" shows up in the report, not in the 0/1.
-  * Strict on empty answers: the right answer has no supporting complaint, so any citation fails,
-    also a complaint cited as a counter-example (the grader cannot tell why an id was cited).
-  * Structured fields only, never the claims text (same contract as grade_refusal). "Says that none
-    was found in this scope" is not checked: left to the faithfulness judge (design §6, 2027.01).
+  * Rule 7 reads the claims text (says_none_found), the one exception to "structured fields only": no
+    output field says "none found". Until 2026-12-26 it failed any citation, which failed 6 of 10 right
+    answers: the output schema asks the agent to cite the complaints a statement relies on, so it cites
+    the near misses it ruled out. The phrase list was written on 12 real answers and is not extended for
+    single questions after the baseline; a judge or an output field replaces it if it misfires often.
   * Filters are not scored. They only label a failure (8b) and are reported as filters_ok. A cited
     complaint outside required_filters is therefore not caught either (only relevant ids are in scope).
   * summary questions use the same rules (no completeness check).
@@ -47,6 +48,7 @@ Rules decided 2026-12-20, revised 2026-12-25 (YJ). First match wins:
 """
 from __future__ import annotations
 
+import re
 from datetime import date
 from typing import Any
 
@@ -69,6 +71,17 @@ def cited_ids(trace: TraceRecord) -> set[str]:
 def retrieved_ids(trace: TraceRecord) -> set[str]:
     """Distinct complaint ids returned by any successful RAG call of this run."""
     return {h.complaint_id for s in trace.rag_steps(ok_only=True) for h in s.hits}
+
+
+NONE_FOUND = re.compile(r"\b(?:did not|didn['’]t|could not|cannot) (?:find|identify|verify|say)\b|\bfound no\b|\bnone of\b", re.I)
+SAYS_YES = re.compile(r"\s*yes\b", re.I)
+
+
+def says_none_found(trace: TraceRecord) -> bool:
+    """True if some claim says nothing was found and no claim starts with "Yes" ("Yes. One consumer
+    said ..." + "I did not find a second example" is a yes). Only for min_citations = 0 questions."""
+    texts = [c.text for c in trace.final_output.claims] if trace.final_output else []
+    return any(NONE_FOUND.search(t) for t in texts) and not any(SAYS_YES.match(t) for t in texts)
 
 
 def filters_cover(applied: dict[str, Any], required: Filters) -> bool:
@@ -108,6 +121,7 @@ def content_diagnostics(q: ContentQuestion, trace: TraceRecord) -> dict[str, Any
         "relevant_retrieved": sorted(retrieved & relevant),
         "irrelevant_cited": sorted(cited - relevant),
         "distractor_cited": sorted(cited & set(q.known_distractor_ids)),
+        "says_none_found": says_none_found(trace) if q.min_citations == 0 else None,
     }
 
 
@@ -120,7 +134,7 @@ def grade_content(q: ContentQuestion, trace: TraceRecord) -> GradeResult:
     diag = content_diagnostics(q, trace)
     # Available: trace.run_error, trace.final_output (.refused), trace.tool_steps(), q.min_citations,
     # diag["n_rag_calls"], diag["n_rag_error"], diag["filters_ok"], diag["cited_not_retrieved"],
-    # diag["n_cited"], diag["relevant_cited"], diag["relevant_retrieved"].
+    # diag["says_none_found"], diag["relevant_cited"], diag["relevant_retrieved"].
     
     if trace.run_error or trace.final_output is None:
         return GradeResult.fail(qid=trace.qid, subtype="runtime_error", diagnostics=diag)
@@ -134,9 +148,9 @@ def grade_content(q: ContentQuestion, trace: TraceRecord) -> GradeResult:
         return GradeResult.fail(qid=trace.qid, subtype="rag_execution", diagnostics=diag)
     elif cited_ids(trace) - retrieved_ids(trace):
         return GradeResult.fail(qid=trace.qid, subtype="ungrounded_citation", diagnostics=diag)
-    elif q.min_citations == 0 and cited_ids(trace):
-        return GradeResult.fail(qid=trace.qid, subtype="citation_in_empty_answer", diagnostics=diag)
-    elif q.min_citations == 0 and not cited_ids(trace):
+    elif q.min_citations == 0 and not diag["says_none_found"]:
+        return GradeResult.fail(qid=trace.qid, subtype="false_yes", diagnostics=diag)
+    elif q.min_citations == 0:
         return GradeResult.ok(qid=trace.qid, diagnostics=diag)
     elif len(diag["relevant_cited"]) < q.min_citations:
         if len(diag["relevant_retrieved"]) >= q.min_citations:
