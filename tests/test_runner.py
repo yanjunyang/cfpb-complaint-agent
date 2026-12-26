@@ -74,7 +74,8 @@ def test_select_questions():
     assert [q.id for q in runner.select_questions(ALL_QUESTIONS, ["C-005", "C-004"])] == ["C-004", "C-005"]  # file order
     assert all(runner.is_gradable(q) for q in runner.select_questions(ALL_QUESTIONS, None))
     with pytest.raises(ValueError, match="no grader yet"):
-        runner.select_questions(ALL_QUESTIONS, ["C-001"])          # a composite question: no grader yet
+        unlabelled = [q.model_copy(update={"status": "unlabelled"}) for q in ALL_QUESTIONS if q.id == "C-078"]
+        runner.select_questions(unlabelled, ["C-078"])             # its labels are not written yet
     with pytest.raises(ValueError, match="unknown"):
         runner.select_questions(ALL_QUESTIONS, ["C-999"])
 

@@ -43,6 +43,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Callable
 
+from complaint_agent.eval.grade_composite import grade_composite
 from complaint_agent.eval.grade_content import grade_content
 from complaint_agent.eval.grade_refusal import grade_refusal
 from complaint_agent.eval.grade_statistic import GradeResult, grade_statistic
@@ -61,6 +62,7 @@ GRADERS: dict[str, Callable[[Any, TraceRecord], GradeResult]] = {
     "statistic": grade_statistic,
     "refusal": grade_refusal,
     "content": grade_content,
+    "composite": grade_composite,
 }
 
 # Configurations for ablations (design §7). "full" passes nothing, so the agent takes its default path.
@@ -98,7 +100,7 @@ def variant_kwargs(variant: str, store: Path | None = None) -> dict[str, Any]:
 
 
 def is_gradable(q) -> bool:
-    """A grader exists for this question type (composite questions have none yet, design §6), and its
+    """A grader exists for this question type, and its
     labels are written: an unlabelled content question would fail every time, which is not a result."""
     return q.type in GRADERS and q.status != "unlabelled"
 
