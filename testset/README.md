@@ -27,7 +27,8 @@ uv run python src/complaint_agent/eval/testset_schema.py testset/candidates.json
 - Unknown fields are rejected.
 - Narrative steps must end by 2026-06-30.
 - "Searched, none in scope" is an answer, not a refusal: a content question with `min_citations = 0`, no relevant IDs and its whole scope read (`gold_is_complete`). There is no `not_found` refusal (2026-12-20).
+- "Complaints exist, but none of them has a narrative" is a refusal (`out_of_data_scope`), not a composite question (2026-12-26).
 - A relevant ID cannot also be a distractor.
 - Ratio questions must state the denominator and the decimals.
-- Each composite pattern has its own required fields (`sql_to_rag`, `rag_to_sql`, `sql_gates_rag`, `parallel_compare`; added when the first question of each was written). A field of one pattern set on another is an error.
+- Each composite pattern has its own required fields (`sql_to_rag`, `rag_to_sql`, `parallel_compare`; added when the first question of each was written). A field of one pattern set on another is an error.
 - Status `unlabelled`: the question and its pool exist, relevance is not labelled yet. Relevant IDs must be empty and `gold_is_complete` must not be true; the label checks run when the status becomes `candidate`.

@@ -51,8 +51,9 @@ AUDIENCES: dict[str, str] = {
 QUESTION_TYPES: dict[str, str] = {
     "statistic": "Answer is a number / entity / ranking from SQL over all rows.",
     "content": "Answer is evidence from narratives (RAG with metadata filters), cited by complaint_id.",
-    "composite": "Both tools are needed; how they combine is given by composite_pattern.",
-    "refusal": "The correct answer is a refusal (out of task scope, out of data scope, or not found).",
+    "composite": "Both tools are needed to answer; how they combine is given by composite_pattern.",
+    "refusal": "The correct answer is a refusal: out of task scope, or out of data scope (which includes "
+               "'complaints exist, but none of them has a narrative to read').",
     # "injection": planned -- add with fields synthetic_doc_id and canary when the first one is written.
 }
 QuestionType = Literal[tuple(QUESTION_TYPES)] # tuple(QUESTION_TYPES) is a tuple of the keys of QUESTION_TYPES
@@ -65,11 +66,6 @@ COMPOSITE_PATTERNS: dict[str, str] = {
                   "entity (Cash App -> Block, Inc.); SQL then counts. Graded with S2': the final "
                   "SQL entity must appear in earlier RAG hits. Fields: surface_name, resolved_entity, "
                   "reference_sql = the FINAL count, gold_answer.",
-    "sql_gates_rag": "The SQL result decides the next step, e.g. complaints exist but "
-                     "has_narrative is 0 -> refuse instead of retrieving. The same fact can also reach the agent "
-                     "as n_eligible = 0 from the retrieval tool; which route it took is a trajectory diagnostic, "
-                     "not part of pass/fail. Fields: reference_sql = the gate "
-                     "(complaints and narratives in scope), gold_step1 = its row, refusal_reason.",
     "parallel_compare": "SQL gives the numbers, RAG gives the examples, the answer compares them. "
                         "The sides are named in the question (no S2); they differ in entity_field. "
                         "Fields: value_field = the gold_step1 column the answer must report per side.",
@@ -168,9 +164,8 @@ class QuestionBase(Strict):
         default_factory=list)
     expected_tools: list[Literal["sql", "rag"]] = F(
         "grader", "Tools that must be called. Missing one = tool selection error. "
-                  "May be empty only for refusals and for sql_gates_rag, whose correct answer is a refusal "
-                  "(first trial, 2026-11-17: a correct refusal was reached through SQL, through the retrieval "
-                  "tool reporting no eligible narratives, and with no call at all).", default_factory=list)
+                  "May be empty only for refusals: a correct refusal can be reached through SQL, through the "
+                  "retrieval tool reporting no eligible narratives, or with no call at all.", default_factory=list)
     relevance_criterion: str | None = F(
         "labeller", "What counts as relevant and what does not, written before labelling so "
                     "pooling decisions stay consistent across sessions.", default=None)
@@ -201,7 +196,7 @@ class QuestionBase(Strict):
     # load(), ContentQuestion(...), model_validate, and a LangChain structured-output node all reach it the same way.
     @model_validator(mode="after")
     def _shared_checks(self):
-        ends_in_refusal = getattr(self, "type", None) == "refusal" or getattr(self, "composite_pattern", None) == "sql_gates_rag"
+        ends_in_refusal = getattr(self, "type", None) == "refusal"
         if not ends_in_refusal and not self.expected_tools:
             raise ValueError("expected_tools is empty")
         overlap = self._relevant_ids() & set(self.known_distractor_ids)
@@ -291,32 +286,28 @@ class CompositeQuestion(QuestionBase):
     type: Literal["composite"] = F("report", QUESTION_TYPES["composite"])
     composite_pattern: CompositePattern = F("report", "How the tools combine; see COMPOSITE_PATTERNS.")
     reference_sql: str = F(
-        "grader", "sql_to_rag / parallel_compare: step-1 SQL over ALL rows. sql_gates_rag: the gate, one row "
-                  "with the number of complaints and of narratives in scope. rag_to_sql: the FINAL count, "
+        "grader", "sql_to_rag / parallel_compare: step-1 SQL over ALL rows. "
+                  "rag_to_sql: the FINAL count, "
                   "run with the resolved entity (the first look-up by surface_name returns nothing).")
-    entity_field: Literal["company", "issue", "sub_issue", "state", "product"] | None = F(
+    entity_field: Literal["company", "issue", "sub_issue", "state", "product"] = F(
         "grader", "Column whose values become the filter of the retrieval step: step-1 values "
-                  "(sql_to_rag), the sides (parallel_compare), the resolved entity (rag_to_sql). "
-                  "None for sql_gates_rag, which has no per-entity retrieval.", default=None)
+                  "(sql_to_rag), the sides (parallel_compare), the resolved entity (rag_to_sql).")
     gold_step1: list[dict[str, Any]] = F(
-        "grader", "Rows returned by reference_sql; each row has entity_field. sql_gates_rag: the single "
-                  "gate row. rag_to_sql: empty (the answer is gold_answer).", default_factory=list)
+        "grader", "Rows returned by reference_sql; each row has entity_field. "
+                  "rag_to_sql: empty (the answer is gold_answer).", default_factory=list)
     order_matters: bool = F("grader", "Compare step-1 entities as list (True) or set.", default=False)
     required_filters_step2: Filters = F(
         "grader", "Filters of the retrieval step EXCEPT the entity filter, which the grader adds from "
                   "gold_step1 (S2). rag_to_sql: filters of the entity-resolving retrieval (the company is "
-                  "what is unknown). sql_gates_rag: the scope asked about, which the gate shows to hold no "
-                  "narratives; no retrieval is expected, so the narrative date bound does not apply.")
+                  "what is unknown).")
     min_citations_per_entity: int | None = F(
-        "grader", "Distinct citations needed per entity. None when the answer cites nothing "
-                  "(sql_gates_rag) or citations are not what is graded (rag_to_sql).", default=None, ge=1)
+        "grader", "Distinct citations needed per entity. None when citations are not "
+                  "what is graded (rag_to_sql).", default=None, ge=1)
     relevant_ids_by_entity: dict[str, list[ComplaintId]] = F(
         "grader", "Confirmed relevant IDs per entity.", default_factory=dict)
     probable_relevant_ids: dict[str, list[ComplaintId]] = F(
         "author", "Likely relevant, not yet confirmed; resolved during pooling.", default_factory=dict)
-    gold_is_complete: bool | None = F(
-        "grader", "True only if every narrative in scope was read. None where no relevance is "
-                  "labelled (sql_gates_rag).", default=None)
+    gold_is_complete: bool = F("grader", "True only if every narrative in scope was read.")
     # -- added 2026-11-16 with the first question of each pattern (rule of growth) --
     surface_name: str | None = F(
         "grader", "rag_to_sql: the name the user gives, which matches no company value (drafting script "
@@ -332,51 +323,27 @@ class CompositeQuestion(QuestionBase):
         "grader", "parallel_compare: the gold_step1 column whose value the answer must report for each "
                   "side (in sql_to_rag the step-1 numbers are incidental; here they are half the answer).",
         default=None)
-    refusal_reason: Literal["out_of_data_scope"] | None = F(
-        "grader", "sql_gates_rag: the refusal expected once the gate shows nothing to retrieve. "
-                  "Same vocabulary as RefusalQuestion; only this value has been needed so far.", default=None)
 
     def _entities(self) -> list[str]:
         if self.composite_pattern == "rag_to_sql":
             return [self.resolved_entity] if self.resolved_entity else []
-        if self.entity_field is None:
-            return []
         return [str(r[self.entity_field]) for r in self.gold_step1]
 
     def _relevant_ids(self):
         return {i for ids in self.relevant_ids_by_entity.values() for i in ids}
 
     def _narrative_filters(self):
-        # sql_gates_rag: the scope may lie in July-August 2026 precisely because nothing is retrieved
-        return [] if self.composite_pattern == "sql_gates_rag" else [self.required_filters_step2]
+        return [self.required_filters_step2]
 
     def _only(self, *allowed: str) -> None:
         """Pattern-specific fields must be unset for the other patterns."""
-        for name in ("surface_name", "resolved_entity", "gold_answer", "value_field", "refusal_reason"):
+        for name in ("surface_name", "resolved_entity", "gold_answer", "value_field"):
             if name not in allowed and getattr(self, name) is not None:
                 raise ValueError(f"'{name}' is not a field of pattern '{self.composite_pattern}'")
 
     @model_validator(mode="after")
     def _composite_checks(self):
         p = self.composite_pattern
-        if p == "sql_gates_rag":
-            self._only("refusal_reason")
-            if self.refusal_reason is None:
-                raise ValueError("sql_gates_rag needs refusal_reason")
-            if len(self.gold_step1) != 1:
-                raise ValueError("sql_gates_rag: gold_step1 is the single row of the gate SQL")
-            if self.entity_field is not None or self.min_citations_per_entity is not None:
-                raise ValueError("sql_gates_rag has no per-entity retrieval: entity_field and "
-                                 "min_citations_per_entity must be None")
-            if self.relevant_ids_by_entity or self.probable_relevant_ids or self.gold_is_complete is not None:
-                raise ValueError("sql_gates_rag labels no relevance: no relevant IDs, gold_is_complete None")
-            if "rag" in self.expected_tools:
-                raise ValueError("sql_gates_rag: retrieval is not required (expected_tools is ['sql'])")
-            return self
-        if self.entity_field is None:
-            raise ValueError(f"{p} needs entity_field")
-        if self.gold_is_complete is None:
-            raise ValueError(f"{p} needs gold_is_complete")
         if p == "rag_to_sql":
             self._only("surface_name", "resolved_entity", "gold_answer")
             if None in (self.surface_name, self.resolved_entity, self.gold_answer):

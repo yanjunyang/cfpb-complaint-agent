@@ -2,6 +2,16 @@
 
 After a freeze, only objective errors are fixed. Each entry: date, question ids, what changed, why, which run found it.
 
+## 2026-12-26 — composite pattern `sql_gates_rag` removed
+
+- C-103, C-104, C-105, C-106 (all candidate): `type` composite / `sql_gates_rag` -> `type` refusal,
+  `refusal_reason` out_of_data_scope (unchanged). Question text and context are unchanged; the gate SQL and its
+  row moved to `notes`.
+- Why: no entity is selected, no retrieval is required and nothing is cited, so no composite rule applies; the
+  right answer is a refusal, which `grade_refusal` already grades. Counted as composite they raised that score
+  without testing it. Decided by YJ.
+- `layer2_coverage.md` and `experiments/draft_layer2_candidates.py` describe the November draft and keep the old name.
+
 ## 2026-12-20 — "none in scope" is an answer, not a refusal
 
 - C-003, C-075, C-077, C-079, C-083, C-085 (all candidate): `type` refusal / `refusal_reason` not_found ->
