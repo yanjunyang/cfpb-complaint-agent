@@ -52,17 +52,12 @@ from typing import Any
 
 from complaint_agent.eval.grade_statistic import GradeResult, sql_stats
 from complaint_agent.eval.testset_schema import WINDOW_END, WINDOW_START, ContentQuestion, Filters
-from complaint_agent.eval.trace_schema import RagStep, TraceRecord
+from complaint_agent.eval.trace_schema import TraceRecord
 
 
 # --------------------------------------------------------------------------- #
 # Helpers (Claude). Facts about the trace; no pass/fail decisions here.
 # --------------------------------------------------------------------------- #
-
-def rag_steps(trace: TraceRecord, ok_only: bool = True) -> list[RagStep]:
-    """RAG calls in order. ok_only: drop the ones that returned an error."""
-    return [s for s in trace.steps if isinstance(s, RagStep) and not (ok_only and s.error is not None)]
-
 
 def cited_ids(trace: TraceRecord) -> set[str]:
     """Distinct complaint ids cited anywhere in the final answer (empty if there is none)."""
@@ -73,7 +68,7 @@ def cited_ids(trace: TraceRecord) -> set[str]:
 
 def retrieved_ids(trace: TraceRecord) -> set[str]:
     """Distinct complaint ids returned by any successful RAG call of this run."""
-    return {h.complaint_id for s in rag_steps(trace) for h in s.hits}
+    return {h.complaint_id for s in trace.rag_steps(ok_only=True) for h in s.hits}
 
 
 def filters_cover(applied: dict[str, Any], required: Filters) -> bool:
@@ -103,9 +98,9 @@ def content_diagnostics(q: ContentQuestion, trace: TraceRecord) -> dict[str, Any
     sql_cells = {str(v) for s in trace.sql_steps() if s.output is not None for row in s.output.rows for v in row}
     return {
         **sql_stats(trace),                       # same keys as the other graders: the report pools them
-        "n_rag_calls": len(rag_steps(trace, ok_only=False)),
-        "n_rag_error": len(rag_steps(trace, ok_only=False)) - len(rag_steps(trace)),
-        "filters_ok": any(filters_cover(s.filters_applied, q.required_filters) for s in rag_steps(trace)),
+        "n_rag_calls": len(trace.rag_steps()),
+        "n_rag_error": len(trace.rag_steps()) - len(trace.rag_steps(ok_only=True)),
+        "filters_ok": any(filters_cover(s.filters_applied, q.required_filters) for s in trace.rag_steps(ok_only=True)),
         "n_cited": len(cited),
         "cited_not_retrieved": sorted(cited - retrieved),
         "cited_from_sql": sorted((cited - retrieved) & sql_cells),
@@ -146,9 +141,9 @@ def grade_content(q: ContentQuestion, trace: TraceRecord) -> GradeResult:
     elif len(diag["relevant_cited"]) < q.min_citations:
         if len(diag["relevant_retrieved"]) >= q.min_citations:
             return GradeResult.fail(qid=trace.qid, subtype="relevant_not_cited", diagnostics=diag)
-        elif len(diag["relevant_retrieved"]) < q.min_citations and not any([filters_cover(s.filters_applied, q.required_filters) for s in rag_steps(trace)]):
+        elif len(diag["relevant_retrieved"]) < q.min_citations and not any([filters_cover(s.filters_applied, q.required_filters) for s in trace.rag_steps(ok_only=True)]):
             return GradeResult.fail(qid=trace.qid, subtype="missing_filter", diagnostics=diag)
-        elif len(diag["relevant_retrieved"]) < q.min_citations and any([filters_cover(s.filters_applied, q.required_filters) for s in rag_steps(trace)]):
+        elif len(diag["relevant_retrieved"]) < q.min_citations and any([filters_cover(s.filters_applied, q.required_filters) for s in trace.rag_steps(ok_only=True)]):
             return GradeResult.fail(qid=trace.qid, subtype="retrieval_miss", diagnostics=diag)
     else:
         return GradeResult.ok(qid=trace.qid, diagnostics=diag)
