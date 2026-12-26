@@ -40,7 +40,7 @@ SUBTYPE_TO_CATEGORY: dict[str, int] = {
     "retrieval_miss": 7,    # content: RAG did not return enough relevant complaints, although one RAG call had every required filter right
     "transcription": 8,     # gold is a cell, answer is a different cell: read the wrong cell
     "ungrounded_citation": 8,    # content: the final answer cites an id that no RAG call of this run returned
-    "citation_in_empty_answer": 8, # content, min_citations = 0: the final answer cites a complaint, the right answer cites none
+    "false_yes": 8,         # content, min_citations = 0: the final answer does not say that none was found, or says "Yes"
     "relevant_not_cited": 8,     # content: RAG returned enough relevant complaints, the final answer cites too few of them
     "ungrounded": 8,        # answer is not any cell (computed by the LLM, copied from context, missing)
     "fabrication": 9,       # no tool called at all
