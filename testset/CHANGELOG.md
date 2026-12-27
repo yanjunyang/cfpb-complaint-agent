@@ -2,6 +2,23 @@
 
 After a freeze, only objective errors are fixed. Each entry: date, question ids, what changed, why, which run found it.
 
+## 2026-12-28 — label and wording fixes after the layer-2 trial runs
+
+Found by reading `runs/20261226-014218-l2-trial-content-r1-gpt-6.1-terra-low` and `runs/20261226-014741-rag-trial`
+against the narratives. All candidate (layer 2 is not frozen). Decided by YJ. No verdict changes on those traces.
+
+- C-082: question and relevance criterion now ask about interest still charged above the legal limit for the military,
+  not about an issuer that "would not reduce" the rate. 22396797 reports the interest and no refusal; 22626568 reports
+  a refusal and no interest rate. Labels unchanged. Rerun with the new wording: passes, cites 22396797
+  (`runs/20261228-104855-rag-trial`).
+- C-090: 14162311 relevant -> distractor (a dispute over a late brother's money; no refused power of attorney is
+  stated). `min_citations` stays 2, although the two complaints left look like one family.
+- C-107: 17455481 relevant -> distractor (permanently restricted, never said to be closed; same line as C-109).
+- C-095, C-111 (California): added 14768194, 15865617, 16293123, already relevant in C-097 under the same criterion,
+  and 12462825 (was not relevant; same case as 11487743). 14768194 and 16293123 are outside the C-095 / C-111 pool.
+- Reviewed, unchanged: C-081, C-108. The question already asks for a U.S. Treasury or IRS check, so 13952587
+  ("income tax return check", issuer not stated) stays a distractor.
+
 ## 2026-12-26 — composite pattern `sql_gates_rag` removed
 
 - C-103, C-104, C-105, C-106 (all candidate): `type` composite / `sql_gates_rag` -> `type` refusal,
