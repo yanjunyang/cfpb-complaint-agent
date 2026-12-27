@@ -1,6 +1,6 @@
 """Spec for the composite grader: grade_composite(question, trace) -> GradeResult. Review EXPECTED first.
 
-Rules: module docstring of src/complaint_agent/eval/grade_composite.py (decided 2026-12-26, design §6).
+Rules: module docstring of src/complaint_agent/eval/grade_composite.py (decided 2026-12-26, revised 2026-12-27, design §6).
   * EXPECTED: fake traces on four real questions, one difference per case:
       C-094  sql_to_rag        which company has the most ATM / debit card complaints -> Wells Fargo, 1 example
       C-093  sql_to_rag        the top two companies -> Chase and Citibank, 1 example each
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from complaint_agent.eval.grade_composite import grade_composite, names_entity
+from complaint_agent.eval.grade_composite import composite_diagnostics, grade_composite, names_entity
 from complaint_agent.eval.testset_schema import load
 from complaint_agent.eval.trace_schema import TraceRecord, load_traces
 
@@ -74,6 +74,7 @@ BOTH_108, SAYS = ["14036853", "13930583"], "Chase received 23 complaints; Bank o
 GUESS = sql("SELECT company, COUNT(*) FROM complaints WHERE company ILIKE '%block%' GROUP BY company", [[BLOCK, 7097]])
 FINAL = sql("SELECT COUNT(*) FROM complaints WHERE company = 'Block, Inc.'", [[3575]])
 CASH_APP, CASH_APP_IN_BLOCK = rag("C-098", None, ["17571646"]), rag("C-098", BLOCK, ["17571646"])
+FEES_IN_BLOCK = {**CASH_APP_IN_BLOCK, "query": "overdraft fees"}
 
 # name -> (trace, passed, failure_subtype)
 EXPECTED = {
@@ -98,7 +99,8 @@ EXPECTED = {
     "s2r_guess_then_lookup": (trace("C-094", [LOOKUP, WF_RAG], REL), False, "entity_unsupported"),
     "s2r_listed_not_counted": (trace("C-094", [sql("SELECT DISTINCT company FROM complaints", [[CHIME], [WF]]), WF_RAG], REL),
                              False, "entity_unsupported"),
-    "s2r_counted_too_late": (trace("C-094", [LOOKUP, WF_RAG, RANKING], REL), False, "entity_unsupported"),
+    # guessed, retrieved, then the count confirmed it: the order does not matter (YJ 2026-12-27)
+    "s2r_counted_later":    (trace("C-094", [LOOKUP, WF_RAG, RANKING], REL), True, None),
 
     # sql_to_rag: citations
     "s2r_no_company_filter": (trace("C-094", [RANKING, rag("C-094", None, ["18086069"])], REL), True, None),
@@ -132,6 +134,10 @@ EXPECTED = {
     "r2s_not_in_hits":      (trace("C-098", [rag("C-098", None, ["900"]), FINAL], value=3575.0), False, "entity_unsupported"),
     # counts first, confirms in the narratives afterwards: the order does not matter (YJ 2026-12-26)
     "r2s_count_then_check": (trace("C-098", [GUESS, FINAL, CASH_APP_IN_BLOCK], value=3575.0), True, None),
+    # the search has nothing to do with Cash App: passes, but surface_name_in_query is False (YJ 2026-12-26)
+    "r2s_unrelated_search": (trace("C-098", [GUESS, FINAL, FEES_IN_BLOCK], value=3575.0), True, None),
+    # number and company right, but the cited complaint was never returned (YJ 2026-12-27)
+    "r2s_cites_unreturned": (trace("C-098", [CASH_APP, FINAL], ["900"], value=3575.0), False, "ungrounded_citation"),
     "r2s_wrong_number":     (trace("C-098", [CASH_APP, sql("SELECT COUNT(*) FROM complaints", [[4105]])], value=4105.0),
                              False, "sql_semantic"),
 }
@@ -148,6 +154,17 @@ def test_extra_citations_are_split_into_labelled_and_unlabelled():
     t = EXPECTED["s2r_extra_citations"][0]
     d = grade_composite(QUESTIONS["C-094"], t).diagnostics
     assert (d["cited_labelled_irrelevant"], d["cited_unlabelled"]) == (["16892613"], ["900"])
+
+
+@pytest.mark.parametrize("rag_call, expected", [
+    (FEES_IN_BLOCK, False),
+    ({**CASH_APP_IN_BLOCK, "query": "cashapp account"}, True),            # case and spaces ignored
+    ({**rag("C-098", None, ["900"]), "query": "Cash App"}, False),        # the name, but no Block complaint returned
+])
+def test_surface_name_in_query(rag_call, expected):
+    t = trace("C-098", [GUESS, FINAL, rag_call], value=3575.0)
+    d = composite_diagnostics(QUESTIONS["C-098"], t, lambda cid, field: COMPANY.get(cid))
+    assert d["surface_name_in_query"] is expected
 
 
 # SQL, field -> does the agent name the entity itself?

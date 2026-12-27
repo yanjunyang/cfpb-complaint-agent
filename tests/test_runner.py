@@ -158,6 +158,20 @@ def test_self_correction_rate_counts_only_questions_that_had_a_problem(tmp_path)
     assert sc == {"corrected": 1, "with_error_or_empty": 1, "n_sql_error": 1, "n_sql_empty": 1}
 
 
+def test_composite_diagnostics_are_counted():
+    def row(passed, **diagnostics):
+        return {"type": "composite", "passed": passed, "failure_category": None if passed else 4,
+                "failure_subtype": None if passed else "tool_selection", "diagnostics": diagnostics,
+                "wall_ms": 1, "llm_calls": 1, "cost_usd": 0.0, "cost_basis": "list-price"}
+    s = runner.summarise([row(True, surface_name_in_query=False),                          # counted
+                          row(True, surface_name_in_query=True),
+                          row(False, surface_name_in_query=False),                         # failed: not counted
+                          row(True, surface_name_in_query=None, cited_unlabelled=["1", "2"]),   # one run, not two
+                          row(False, surface_name_in_query=None, cited_unlabelled=["3"]),       # failed: counted too
+                          row(True, surface_name_in_query=None, cited_unlabelled=[])])
+    assert (s["passed_without_surface_name"], s["cited_unlabelled"]) == (1, 2)
+
+
 def test_report_refuses_what_would_make_the_numbers_wrong(tmp_path):
     twice = make_run(tmp_path, "twice", ["fake-01-correct", "fake-07-ilike-trap"])   # two lines for C-004
     with pytest.raises(ValueError, match="more than one line"):

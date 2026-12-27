@@ -389,6 +389,10 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
         # content questions: passed, but also cited complaints outside the relevant set (lenient rule, §6)
         "passed_with_irrelevant_citation": sum(bool(r["passed"] and r["diagnostics"].get("irrelevant_cited"))
                                                for r in rows),
+        # composite questions, both for a person to look at (§6). `is False`: None = not a rag_to_sql question
+        "passed_without_surface_name": sum(r["passed"] and r["diagnostics"].get("surface_name_in_query") is False
+                                           for r in rows),
+        "cited_unlabelled": sum(bool(r["diagnostics"].get("cited_unlabelled")) for r in rows),
     }
 
 
@@ -564,7 +568,11 @@ def _diagnostics_section(report: dict[str, Any]) -> list[str]:
             f"recovered after an error or an empty result ({sc['n_sql_error']} errors, {sc['n_sql_empty']} empty results).",
             f"- Correct number that was not a SQL cell (failed as ungrounded): {report['pooled']['ungrounded_but_correct']}.",
             f"- Content questions passed while also citing complaints outside the relevant set: "
-            f"{report['pooled'].get('passed_with_irrelevant_citation', 0)}.", ""]
+            f"{report['pooled'].get('passed_with_irrelevant_citation', 0)}.",
+            f"- Composite rag_to_sql question-runs passed although no search that returned the company used the "
+            f"name in the question: {report['pooled'].get('passed_without_surface_name', 0)}.",
+            f"- Composite question-runs, passed or failed, citing a complaint nobody has labelled: "
+            f"{report['pooled'].get('cited_unlabelled', 0)}.", ""]
 
 
 def _rank_from_slowest(k: int) -> str:
