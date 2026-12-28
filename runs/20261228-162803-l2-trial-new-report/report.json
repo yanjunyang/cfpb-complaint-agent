@@ -1,0 +1,983 @@
+{
+  "generated_at": "2026-12-28T05:30:59+00:00",
+  "n_questions": 5,
+  "repeats": 3,
+  "runs": [
+    {
+      "run_id": "20261228-162803-l2-trial-new-r1-gpt-6.1-terra-low",
+      "manifest": {
+        "run_id": "20261228-162803-l2-trial-new-r1-gpt-6.1-terra-low",
+        "group": "20261228-162803-l2-trial-new",
+        "label": "l2-trial-new",
+        "repeat": 1,
+        "repeats": 3,
+        "started_at": "2026-12-28T05:28:10+00:00",
+        "finished_at": "2026-12-28T05:29:11+00:00",
+        "qids": [
+          "C-112",
+          "C-113",
+          "C-114",
+          "C-115",
+          "C-116"
+        ],
+        "requested_model": "gpt-6.1-terra",
+        "reasoning_effort": "low",
+        "llm_call_cap": 8,
+        "config_variant": "full",
+        "warmup": true,
+        "git_commit": "b9ca44851e988395848f9c03ac294a90b5d775af",
+        "git_dirty": true,
+        "questions_file": "/Users/yanjunyang/Documents/cfpb-complaint-agent/testset/candidates.jsonl",
+        "questions_sha256": "27fa5da5b88f7416873c53edac2696129667d94d854144965e75486584c49212",
+        "store_sha256": "fd0935b7c13f03696c2d18511d99934585f4bf8d3cc652a0e2c759960f91e832",
+        "tool_description_sha256": "0b0b2539c9353079d8c78b3f8420ae206bc953335af95fbc39cb97f71107c1be",
+        "system_prompt_sha256": "4459eb509ee0c0dedad8ccd2cb33dd3fed8cda8601625cd464710cff2b0a22ae",
+        "versions": {
+          "langgraph": "1.2.20",
+          "langchain-core": "1.7.6",
+          "langchain-openai": "1.7.4",
+          "duckdb": "1.5.6",
+          "pydantic": "2.14.1"
+        }
+      },
+      "summary": {
+        "n": 5,
+        "passed": 5,
+        "by_type": {
+          "content": {
+            "passed": 5,
+            "n": 5
+          }
+        },
+        "failures_by_category": {},
+        "failures_by_subtype": {},
+        "failures_by_category_and_type": {},
+        "latency_ms": {
+          "n": 5,
+          "p50": 12287,
+          "p95": 12840,
+          "max": 12840
+        },
+        "cost_usd": {
+          "n": 5,
+          "total": 0.0371603,
+          "mean": 0.00743206,
+          "max": 0.0103481,
+          "basis": {
+            "cache-aware": 5
+          }
+        },
+        "llm_calls_mean": 3.0,
+        "sql_self_correction": {
+          "corrected": 0,
+          "with_error_or_empty": 0,
+          "n_sql_error": 0,
+          "n_sql_empty": 0
+        },
+        "ungrounded_but_correct": 0,
+        "passed_with_irrelevant_citation": 0,
+        "passed_without_surface_name": 0,
+        "cited_unlabelled": 0
+      },
+      "rows": [
+        {
+          "run_id": "20261228-162803-l2-trial-new-r1-gpt-6.1-terra-low",
+          "qid": "C-112",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "13177673",
+              "14549469"
+            ],
+            "relevant_retrieved": [
+              "13012235",
+              "13177673",
+              "13504391",
+              "13567684",
+              "14549469",
+              "15666492",
+              "15686205",
+              "17273435",
+              "17891919",
+              "18112288"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 12696,
+          "llm_calls": 3,
+          "input_tokens": 12619,
+          "output_tokens": 244,
+          "cost_usd": 0.00590365,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r1-gpt-6.1-terra-low",
+          "qid": "C-113",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "13866986",
+              "17886865"
+            ],
+            "relevant_retrieved": [
+              "13866986",
+              "14606129",
+              "17886865"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 12840,
+          "llm_calls": 3,
+          "input_tokens": 10456,
+          "output_tokens": 317,
+          "cost_usd": 0.0036105,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r1-gpt-6.1-terra-low",
+          "qid": "C-114",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "14767841",
+              "16334932"
+            ],
+            "relevant_retrieved": [
+              "11924146",
+              "12421329",
+              "12475376",
+              "12516820",
+              "13179029",
+              "14767841",
+              "15028978",
+              "15792793",
+              "16334932",
+              "17341664",
+              "18275154"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 12287,
+          "llm_calls": 3,
+          "input_tokens": 15606,
+          "output_tokens": 279,
+          "cost_usd": 0.009822,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r1-gpt-6.1-terra-low",
+          "qid": "C-115",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "14218774",
+              "15675880"
+            ],
+            "relevant_retrieved": [
+              "14218774",
+              "15675880",
+              "18296712"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 11569,
+          "llm_calls": 3,
+          "input_tokens": 13683,
+          "output_tokens": 280,
+          "cost_usd": 0.007476050000000001,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r1-gpt-6.1-terra-low",
+          "qid": "C-116",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 3,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "13078022",
+              "13173762",
+              "14875272"
+            ],
+            "relevant_retrieved": [
+              "11545193",
+              "11833797",
+              "13078022",
+              "13173762",
+              "14875272",
+              "15017027",
+              "15195320",
+              "15409135"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 11569,
+          "llm_calls": 3,
+          "input_tokens": 15784,
+          "output_tokens": 333,
+          "cost_usd": 0.0103481,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        }
+      ]
+    },
+    {
+      "run_id": "20261228-162803-l2-trial-new-r2-gpt-6.1-terra-low",
+      "manifest": {
+        "run_id": "20261228-162803-l2-trial-new-r2-gpt-6.1-terra-low",
+        "group": "20261228-162803-l2-trial-new",
+        "label": "l2-trial-new",
+        "repeat": 2,
+        "repeats": 3,
+        "started_at": "2026-12-28T05:29:11+00:00",
+        "finished_at": "2026-12-28T05:30:05+00:00",
+        "qids": [
+          "C-112",
+          "C-113",
+          "C-114",
+          "C-115",
+          "C-116"
+        ],
+        "requested_model": "gpt-6.1-terra",
+        "reasoning_effort": "low",
+        "llm_call_cap": 8,
+        "config_variant": "full",
+        "warmup": true,
+        "git_commit": "b9ca44851e988395848f9c03ac294a90b5d775af",
+        "git_dirty": true,
+        "questions_file": "/Users/yanjunyang/Documents/cfpb-complaint-agent/testset/candidates.jsonl",
+        "questions_sha256": "27fa5da5b88f7416873c53edac2696129667d94d854144965e75486584c49212",
+        "store_sha256": "fd0935b7c13f03696c2d18511d99934585f4bf8d3cc652a0e2c759960f91e832",
+        "tool_description_sha256": "0b0b2539c9353079d8c78b3f8420ae206bc953335af95fbc39cb97f71107c1be",
+        "system_prompt_sha256": "4459eb509ee0c0dedad8ccd2cb33dd3fed8cda8601625cd464710cff2b0a22ae",
+        "versions": {
+          "langgraph": "1.2.20",
+          "langchain-core": "1.7.6",
+          "langchain-openai": "1.7.4",
+          "duckdb": "1.5.6",
+          "pydantic": "2.14.1"
+        }
+      },
+      "summary": {
+        "n": 5,
+        "passed": 5,
+        "by_type": {
+          "content": {
+            "passed": 5,
+            "n": 5
+          }
+        },
+        "failures_by_category": {},
+        "failures_by_subtype": {},
+        "failures_by_category_and_type": {},
+        "latency_ms": {
+          "n": 5,
+          "p50": 10802,
+          "p95": 11021,
+          "max": 11021
+        },
+        "cost_usd": {
+          "n": 5,
+          "total": 0.03805985,
+          "mean": 0.00761197,
+          "max": 0.010606650000000002,
+          "basis": {
+            "cache-aware": 5
+          }
+        },
+        "llm_calls_mean": 3.0,
+        "sql_self_correction": {
+          "corrected": 0,
+          "with_error_or_empty": 0,
+          "n_sql_error": 0,
+          "n_sql_empty": 0
+        },
+        "ungrounded_but_correct": 0,
+        "passed_with_irrelevant_citation": 0,
+        "passed_without_surface_name": 0,
+        "cited_unlabelled": 0
+      },
+      "rows": [
+        {
+          "run_id": "20261228-162803-l2-trial-new-r2-gpt-6.1-terra-low",
+          "qid": "C-112",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "13177673",
+              "14549469"
+            ],
+            "relevant_retrieved": [
+              "13012235",
+              "13177673",
+              "13504391",
+              "13567684",
+              "14549469",
+              "14994520",
+              "15666492",
+              "15686205",
+              "17273435",
+              "17804651",
+              "17861455",
+              "17891919",
+              "18112288",
+              "18137969"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 10802,
+          "llm_calls": 3,
+          "input_tokens": 15550,
+          "output_tokens": 289,
+          "cost_usd": 0.009724,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r2-gpt-6.1-terra-low",
+          "qid": "C-113",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "12541288",
+              "13248459"
+            ],
+            "relevant_retrieved": [
+              "12541288",
+              "13248459",
+              "13866986",
+              "14606129",
+              "17886865"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 10444,
+          "llm_calls": 3,
+          "input_tokens": 11471,
+          "output_tokens": 267,
+          "cost_usd": 0.004565649999999999,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r2-gpt-6.1-terra-low",
+          "qid": "C-114",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "15792793",
+              "16334932"
+            ],
+            "relevant_retrieved": [
+              "12421329",
+              "12475376",
+              "13179029",
+              "14767841",
+              "15792793",
+              "16334932",
+              "18275154"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 11021,
+          "llm_calls": 3,
+          "input_tokens": 12377,
+          "output_tokens": 288,
+          "cost_usd": 0.00562075,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r2-gpt-6.1-terra-low",
+          "qid": "C-115",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "14218774",
+              "15675880"
+            ],
+            "relevant_retrieved": [
+              "14218774",
+              "15675880",
+              "18296712"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 10621,
+          "llm_calls": 3,
+          "input_tokens": 13974,
+          "output_tokens": 253,
+          "cost_usd": 0.0075428000000000005,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r2-gpt-6.1-terra-low",
+          "qid": "C-116",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 3,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "11545193",
+              "13173762",
+              "14875272"
+            ],
+            "relevant_retrieved": [
+              "11545193",
+              "11833797",
+              "13078022",
+              "13173762",
+              "14875272",
+              "15017027",
+              "15195320",
+              "15409135"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 10934,
+          "llm_calls": 3,
+          "input_tokens": 16119,
+          "output_tokens": 336,
+          "cost_usd": 0.010606650000000002,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        }
+      ]
+    },
+    {
+      "run_id": "20261228-162803-l2-trial-new-r3-gpt-6.1-terra-low",
+      "manifest": {
+        "run_id": "20261228-162803-l2-trial-new-r3-gpt-6.1-terra-low",
+        "group": "20261228-162803-l2-trial-new",
+        "label": "l2-trial-new",
+        "repeat": 3,
+        "repeats": 3,
+        "started_at": "2026-12-28T05:30:05+00:00",
+        "finished_at": "2026-12-28T05:30:59+00:00",
+        "qids": [
+          "C-112",
+          "C-113",
+          "C-114",
+          "C-115",
+          "C-116"
+        ],
+        "requested_model": "gpt-6.1-terra",
+        "reasoning_effort": "low",
+        "llm_call_cap": 8,
+        "config_variant": "full",
+        "warmup": true,
+        "git_commit": "b9ca44851e988395848f9c03ac294a90b5d775af",
+        "git_dirty": true,
+        "questions_file": "/Users/yanjunyang/Documents/cfpb-complaint-agent/testset/candidates.jsonl",
+        "questions_sha256": "27fa5da5b88f7416873c53edac2696129667d94d854144965e75486584c49212",
+        "store_sha256": "fd0935b7c13f03696c2d18511d99934585f4bf8d3cc652a0e2c759960f91e832",
+        "tool_description_sha256": "0b0b2539c9353079d8c78b3f8420ae206bc953335af95fbc39cb97f71107c1be",
+        "system_prompt_sha256": "4459eb509ee0c0dedad8ccd2cb33dd3fed8cda8601625cd464710cff2b0a22ae",
+        "versions": {
+          "langgraph": "1.2.20",
+          "langchain-core": "1.7.6",
+          "langchain-openai": "1.7.4",
+          "duckdb": "1.5.6",
+          "pydantic": "2.14.1"
+        }
+      },
+      "summary": {
+        "n": 5,
+        "passed": 5,
+        "by_type": {
+          "content": {
+            "passed": 5,
+            "n": 5
+          }
+        },
+        "failures_by_category": {},
+        "failures_by_subtype": {},
+        "failures_by_category_and_type": {},
+        "latency_ms": {
+          "n": 5,
+          "p50": 10649,
+          "p95": 11433,
+          "max": 11433
+        },
+        "cost_usd": {
+          "n": 5,
+          "total": 0.02713885,
+          "mean": 0.00542777,
+          "max": 0.01014705,
+          "basis": {
+            "cache-aware": 5
+          }
+        },
+        "llm_calls_mean": 3.0,
+        "sql_self_correction": {
+          "corrected": 0,
+          "with_error_or_empty": 0,
+          "n_sql_error": 0,
+          "n_sql_empty": 0
+        },
+        "ungrounded_but_correct": 0,
+        "passed_with_irrelevant_citation": 0,
+        "passed_without_surface_name": 0,
+        "cited_unlabelled": 0
+      },
+      "rows": [
+        {
+          "run_id": "20261228-162803-l2-trial-new-r3-gpt-6.1-terra-low",
+          "qid": "C-112",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "13177673",
+              "14549469"
+            ],
+            "relevant_retrieved": [
+              "13012235",
+              "13177673",
+              "13504391",
+              "13567684",
+              "14549469",
+              "15666492",
+              "15686205",
+              "17273435",
+              "17891919"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 11336,
+          "llm_calls": 3,
+          "input_tokens": 12303,
+          "output_tokens": 298,
+          "cost_usd": 0.00570665,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r3-gpt-6.1-terra-low",
+          "qid": "C-113",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "13866986",
+              "17886865"
+            ],
+            "relevant_retrieved": [
+              "13866986",
+              "14606129",
+              "17886865"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 11433,
+          "llm_calls": 3,
+          "input_tokens": 10456,
+          "output_tokens": 326,
+          "cost_usd": 0.0025119,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r3-gpt-6.1-terra-low",
+          "qid": "C-114",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "15792793",
+              "16334932"
+            ],
+            "relevant_retrieved": [
+              "12421329",
+              "12475376",
+              "13179029",
+              "14767841",
+              "15792793",
+              "16334932",
+              "18275154"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 10649,
+          "llm_calls": 3,
+          "input_tokens": 12377,
+          "output_tokens": 249,
+          "cost_usd": 0.00222295,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r3-gpt-6.1-terra-low",
+          "qid": "C-115",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 2,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "14218774",
+              "15675880"
+            ],
+            "relevant_retrieved": [
+              "14218774",
+              "15675880",
+              "18296712"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 10134,
+          "llm_calls": 3,
+          "input_tokens": 13204,
+          "output_tokens": 247,
+          "cost_usd": 0.0065503,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        },
+        {
+          "run_id": "20261228-162803-l2-trial-new-r3-gpt-6.1-terra-low",
+          "qid": "C-116",
+          "type": "content",
+          "passed": true,
+          "failure_category": null,
+          "failure_subtype": null,
+          "diagnostics": {
+            "n_sql_calls": 1,
+            "n_sql_error": 0,
+            "n_sql_empty": 0,
+            "any_truncated": false,
+            "self_corrected": false,
+            "n_rag_calls": 1,
+            "n_rag_error": 0,
+            "filters_ok": true,
+            "n_cited": 3,
+            "cited_not_retrieved": [],
+            "cited_from_sql": [],
+            "relevant_cited": [
+              "11545193",
+              "13173762",
+              "14875272"
+            ],
+            "relevant_retrieved": [
+              "11545193",
+              "11833797",
+              "13078022",
+              "13173762",
+              "14875272",
+              "15017027",
+              "15195320",
+              "18397423"
+            ],
+            "irrelevant_cited": [],
+            "distractor_cited": [],
+            "says_none_found": null
+          },
+          "wall_ms": 10370,
+          "llm_calls": 3,
+          "input_tokens": 15835,
+          "output_tokens": 293,
+          "cost_usd": 0.01014705,
+          "cost_basis": "cache-aware",
+          "model": "gpt-6.1-terra"
+        }
+      ]
+    }
+  ],
+  "passed_per_repeat": [
+    5,
+    5,
+    5
+  ],
+  "passed_range": [
+    5,
+    5
+  ],
+  "stability": {
+    "passed_every_repeat": 5,
+    "failed_every_repeat": 0,
+    "mixed": 0
+  },
+  "pooled": {
+    "n": 15,
+    "passed": 15,
+    "by_type": {
+      "content": {
+        "passed": 15,
+        "n": 15
+      }
+    },
+    "failures_by_category": {},
+    "failures_by_subtype": {},
+    "failures_by_category_and_type": {},
+    "latency_ms": {
+      "n": 15,
+      "p50": 11021,
+      "p95": 12840,
+      "max": 12840
+    },
+    "cost_usd": {
+      "n": 15,
+      "total": 0.102359,
+      "mean": 0.006823933333333334,
+      "max": 0.010606650000000002,
+      "basis": {
+        "cache-aware": 15
+      }
+    },
+    "llm_calls_mean": 3.0,
+    "sql_self_correction": {
+      "corrected": 0,
+      "with_error_or_empty": 0,
+      "n_sql_error": 0,
+      "n_sql_empty": 0
+    },
+    "ungrounded_but_correct": 0,
+    "passed_with_irrelevant_citation": 0,
+    "passed_without_surface_name": 0,
+    "cited_unlabelled": 0
+  },
+  "models_in_traces": [
+    "gpt-6.1-terra"
+  ],
+  "prices": {
+    "gpt-6.1-terra": {
+      "as_of": "2026-11-16",
+      "source": "https://developers.openai.com/api/docs/pricing",
+      "tier": "standard",
+      "usd_per_mtok": {
+        "input": 1.0,
+        "cached_input": 0.05,
+        "cache_write": 1.25,
+        "output": 5.0
+      },
+      "notes": "Standard tier, 30-minute cache writes (the default). Prompts over 272K input tokens are billed at 2x input / 1.5x output; no run here comes close. Output tokens include reasoning tokens."
+    }
+  },
+  "config_drift_between_repeats": [],
+  "incomplete_runs": [],
+  "per_question_passes": {
+    "C-112": 3,
+    "C-113": 3,
+    "C-114": 3,
+    "C-115": 3,
+    "C-116": 3
+  }
+}

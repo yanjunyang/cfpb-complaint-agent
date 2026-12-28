@@ -2,6 +2,17 @@
 
 After a freeze, only objective errors are fixed. Each entry: date, question ids, what changed, why, which run found it.
 
+## 2026-12-28 — five content questions added for the retrieval ablation
+
+- Added C-112 to C-116 (`experiments/add_layer2_questions.py`): 200+ narratives in scope each, because the ablation
+  cannot tell retrievers apart when the whole scope is returned. Layer 2 is not frozen. Wording approved by YJ.
+- Labels: Gemini Neon pre-labelled the 146 pooled complaints; its self-reported confidence above 90 was accepted without
+  review (124), YJ decided the other 22. Check on C-088 and C-089, labelled by YJ earlier: 53 of 53 agree on relevant or not.
+- While reviewing, YJ settled four criteria (question text unchanged): C-112 any transaction that is not taking out cash
+  or moving money to the consumer's own account; C-113 the sub-issue already states the missing consent; C-114 cash put in
+  under the check option does not count; C-116 a redacted partner counts only if a flight, airline, hotel or travel
+  partner is mentioned.
+
 ## 2026-12-28 — label and wording fixes after the layer-2 trial runs
 
 Found by reading `runs/20261226-014218-l2-trial-content-r1-gpt-6.1-terra-low` and `runs/20261226-014741-rag-trial`
