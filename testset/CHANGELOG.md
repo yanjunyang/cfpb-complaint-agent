@@ -2,6 +2,18 @@
 
 After a freeze, only objective errors are fixed. Each entry: date, question ids, what changed, why, which run found it.
 
+## 2026-12-30 — layer 2 frozen
+
+- 46 layer-2 questions (27 content, 15 composite, 4 refusal) set to `status = "frozen"`; nothing else in them changed.
+- Split 23 : 23 by question family with `experiments/split_layer2.py` (seed 20261230), written to
+  `testset/split_layer2.json`. The rules and the limits on the blind set, decided by YJ, are in the script.
+- Family = same relevance criterion word for word, or same filters: 8 families with more than one question, 24 single ones.
+  C-099 is not in the C-082 / C-083 family, and C-106 / C-107 are two families.
+- Pinned to tuning: C-001 - C-003 (prompt changed after reading their traces), C-101 and C-081 with C-108 (known stable
+  failures). Because known failures were pinned, the blind score reads high: report the first frozen baseline on all 46 too.
+- Blind set: only per-repeat x/n is read. The retrieval ablation shows win / loss / tie counts for blind questions, never
+  recall per question; its search text is fixed in advance and not taken from blind traces.
+
 ## 2026-12-28 — five content questions added for the retrieval ablation
 
 - Added C-112 to C-116 (`experiments/add_layer2_questions.py`): 200+ narratives in scope each, because the ablation

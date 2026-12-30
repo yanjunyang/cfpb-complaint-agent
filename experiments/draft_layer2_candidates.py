@@ -830,6 +830,9 @@ def pools_of(s: dict, gold_entities: list[str] | None = None) -> list[dict]:
 
 
 def main(write: bool) -> int:
+    if write and (ROOT / "testset" / "split_layer2.json").exists():
+        raise SystemExit("layer 2 is frozen (testset/split_layer2.json); fix objective errors by hand "
+                         "and record them in testset/CHANGELOG.md")
     con = open_readonly(DB)
     problems: list[str] = []
     report: list[str] = []
