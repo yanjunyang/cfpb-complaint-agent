@@ -1,59 +1,59 @@
 # CFPB Complaint Analysis Agent
 
-An agent that answers questions about 299,393 US bank complaints. It counts with SQL, finds examples with semantic search over 134,734 consumer narratives, and cites the complaint IDs behind its answers. The main work in this repo is the evaluation: a frozen 91-question test set, graders written in code, and experiments whose rules were fixed before they ran.
+An AI agent that answers questions about 299,393 complaints US consumers made about their banks. It counts with SQL, finds examples by searching what consumers wrote, and cites the complaints it relies on.
+
+**The focus is on measuring whether it is right.** There are 91 test questions, graded automatically and split in two: 46 for improving the agent (**tuning**) and 45 used only for scoring (**blind**).
+
+- **Score:** every question was run three times, and no run failed more than one of the 45 blind questions. The tuning questions include harder ones, and some still fail.
+- **Cost and speed:** under one cent per question, and usually under 20 seconds.
+
+## What it is asked
+
+The data comes from the [public complaint archive](https://www.consumerfinance.gov/foia-requests/foia-electronic-reading-room/cfpb-consumer-complaint-database-narratives-archive/) of the Consumer Financial Protection Bureau (CFPB), the US agency that takes complaints about financial companies. It covers credit cards and bank accounts from January 2025 to August 2026. Every complaint has fields such as company, state, date and category. About 45% also have a **narrative**: the consumer's own description of what happened.
+
+| Question type | Example (shortened) | Questions |
+|---|---|---|
+| **Number:** compute it with SQL | "What percentage of all 2025 complaints were about credit cards?" | 34 |
+| **Example:** find narratives that match a situation, or say there are none | "Did any Discover customer say the item they received was counterfeit? Give two examples." | 27 |
+| **Combined:** SQL and narrative search together | "How many 2025 complaints were filed against the company behind Cash App?" | 15 |
+| **Refusal:** say that the data cannot answer | "How many mortgage complaints did Wells Fargo receive in 2025?" (there are no mortgages in this data) | 15 |
+
+The Cash App question shows why this is an agent and not a fixed sequence of steps. No company in the data has that name. The agent has to find in the narratives that the company is Block, Inc., and only then count.
 
 ## Results
 
-Passed questions in each of three runs, `gpt-6.1-terra` at low reasoning effort:
+The 91 questions come in two parts: 45 that need only SQL, and 46 that also involve the narratives. On the blind questions I see only how many passed, not which ones, so the agent cannot be adjusted to fit them. The three numbers are the three runs; they differ because the model's answers vary.
 
-| Test set | Tuning | Blind | p95 latency (blind) | Cost per question (blind) |
-|---|---|---|---|---|
-| Layer 1: counts, percentages, refusals (45 questions) | 23, 23, 23 of 23 | 21, 22, 22 of 22 | 10–11 s | $0.002 |
-| Layer 2: narrative search and two-tool questions (46 questions) | 20, 22, 19 of 23 | 23, 23, 23 of 23 | 16–17 s | $0.007 |
+| | Tuning questions passed | Blind questions passed |
+|---|---|---|
+| Part 1: number questions and most refusals (SQL only) | 23, 23, 23 of 23 | 21, 22, 22 of 22 |
+| Part 2: example and combined questions, other refusals | 20, 22, 19 of 23 | 23, 23, 23 of 23 |
 
-- **The layer-2 blind score is on the easy side.** Two questions that were already known to fail were kept in the tuning set for failure analysis. Over all 46 questions the agent passed 43, 45 and 42.
-- **Layer 1 was measured before the search tool was added.** Both layers will be rerun on the final agent.
+- **Part 2's blind questions are the easier ones,** because two questions known to fail were kept for tuning. Tuning and blind together, the three runs passed 43, 45 and 42 of the 46.
+- **Part 1 was measured before narrative search was added.** Both parts will be rerun on the final agent.
 
-**What fails.** The 8 failures in the layer-2 tuning runs have two causes, four each:
-- The agent named a company from memory instead of confirming it in the data. Asked about the company that operates Zelle, it gave the right count but never searched the narratives that link the two.
-- It had the right complaint in its search results and cited a similar one that did not meet the question.
+**What still fails.** Half of the 8 failures in part 2's tuning runs came from naming a company from memory without confirming it in the data. The other half cited a similar complaint when the right one was in the search results.
 
-**Two experiments**, each with its prediction and decision rule written down first:
+**What two experiments showed:**
+- Telling the agent which values each column can hold did not change how many questions passed, but it halved the cost, because the longer prompt qualifies for the provider's caching discount.
+- Adding keyword search to search by meaning found more of the relevant complaints on 3 questions, fewer on 1, and the same on 6. That is too close to call under the rule I had set.
 
-| Question | Result |
-|---|---|
-| Does listing the valid column values in the SQL tool description help? | Success did not change. Without the list, each question cost about twice as much, because the shorter prompt fell below the provider's caching threshold. |
-| Does hybrid search (BM25 + vector) find more relevant complaints than vector search alone? | Cannot tell. At recall@10, hybrid won 3 questions, lost 1 and tied 6; the rule asked for at least 6 wins and no losses, or 8 wins and 1 loss. |
-
-## The problem
-
-The intended user is a complaints analyst at a regulator or dispute body who compares many banks. Some of their questions are a single query. Others need steps that depend on each other:
-
-> How many complaints were filed against the company behind Cash App?
-
-No company in the table is called Cash App. The agent has to find the name in the narratives (Block, Inc.) and then count under it. Other questions run the other way: rank companies first, then find an example for each. A fixed pipeline would need a branch for every such pattern, so this is one ReAct loop that picks its next step from the last result.
+[How the grading works, who wrote the labels, and the experiments in detail](docs/evaluation.md)
 
 ## How it works
 
+```mermaid
+flowchart LR
+    Q[Question] --> A["Agent<br/>max 8 calls"]
+    A <--> S["SQL<br/>read-only"]
+    A <--> R["RAG narrative search<br/>exact filters"]
+    A -->|submit| F["Answer<br/>schema-checked"]
+    F -.->|invalid · retry| A
+    A -.->|8 calls| X[Stop]
+    F --> G["Graded in code<br/>no LLM judge"]
 ```
-question ─► LLM loop (LangGraph) ─┬─► SQL tool ──► DuckDB: every complaint, no narrative text
-                                  ├─► search tool ► Chroma: narratives, filtered by company, product, date, ...
-                                  └─► structured answer: claims with cited IDs, a number, or a refusal
-```
 
-- **Numbers come only from SQL.** Narratives are redacted and cover about 45% of complaints, so counting them would mislead.
-- **The SQL tool is restricted:** read-only connection, no file access, one `SELECT` per call, a row limit and a timeout.
-- **Search is exact up to 10,000 text chunks,** because Chroma's approximate index can silently miss results under narrow filters.
-- **An unknown company name returns an error, not an empty result,** so a wrong name is not mistaken for "no complaints".
-
-## How it is evaluated
-
-- **Split before tuning.** Related questions stay on the same side. On the blind set I read only how many questions passed, never which one failed. One slip: the first layer-1 blind run also printed the category of its single failure; the runner now has a `--blind` mode that hides it.
-- **Graded by code, from the trace.** A number must equal a cell in a SQL result, so arithmetic done by the LLM fails even when it is right. A cited complaint must have been retrieved and be labelled relevant.
-- **Every failure gets one category,** such as wrong tool, missing filter or retrieval miss, so it points to a fix.
-- **Labels.** I labelled 560 pooled complaints by hand. For five later questions an LLM pre-labelled 146 more, and I decided the 22 it was unsure about. The search experiment also uses labels for one question that came mostly from two LLMs agreeing. LLMs drafted most questions and reference SQL; for the 34 layer-1 counts and percentages, a second query written without shared code gave the same answers.
-
-The questions, labels and change log are in [`testset/`](testset/README.md); traces and reports of the main runs are in [`runs/`](runs/).
+The agent is a LangGraph loop around OpenAI's `gpt-6.1-terra`, which picks each next step from the last result. SQL runs on the complaint fields in DuckDB, and retrieval (RAG) searches the narratives in Chroma. Every number has to come from SQL.
 
 ## Run it
 
@@ -72,8 +72,4 @@ uv run pytest
 uv run python -m complaint_agent.eval.runner run --ids C-004 C-098 --repeats 1 --label smoke
 ```
 
-## Status
-
-Working and evaluated offline; not deployed. Next: evaluation regression tests in CI, an allow-list for SQL tables and columns, and the final rerun of both layers.
-
-Data: [CFPB Consumer Complaint Database narratives archive](https://www.consumerfinance.gov/foia-requests/foia-electronic-reading-room/cfpb-consumer-complaint-database-narratives-archive/), public domain, credit cards and checking or savings accounts, January 2025 to August 2026. Narratives are consumers' own unverified accounts.
+This is an offline project; it is not deployed. Code is under the [MIT license](LICENSE). The data is in the public domain; narratives are unverified accounts.
