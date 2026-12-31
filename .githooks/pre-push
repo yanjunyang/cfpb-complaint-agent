@@ -1,0 +1,72 @@
+#!/bin/sh
+# Runs the evaluation regression check before a push that touches the agent.
+# Enable once per clone:  git config core.hooksPath .githooks
+#
+# This script only decides whether the check is needed. The check itself, which can also be run by hand:
+#   uv run python -m complaint_agent.eval.regression
+# git passes the remote name as $1 and one line per pushed ref on stdin.
+
+remote=$1
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+# Everything under src/ counts unless it is listed as not affecting the agent, so a new file is checked by
+# default. eval/trace_schema.py is deliberately not listed: its field descriptions are sent to the model.
+agent_files() {
+    grep -E '^(src/|config/prompts/|pyproject\.toml$|uv\.lock$|\.python-version$)' |
+    grep -vE '^src/complaint_agent/(eval/(runner|regression|taxonomy|testset_schema|grade_[a-z]+)\.py|pipeline/(build_tables\.py|profile_redactions\.py|download_raw\.sh))$'
+}
+
+is_zero() { [ -z "$(printf %s "$1" | tr -d 0)" ]; }
+
+pushed=""
+on_disk=""
+while read -r _ local_sha _ remote_sha; do
+    is_zero "$local_sha" && continue                    # deleting a remote branch
+    # Compare with what the remote has, so every commit in the push is covered, not just the last one.
+    base=$remote_sha
+    if is_zero "$base" || ! git cat-file -e "$base^{commit}" 2>/dev/null; then      # new branch, or not fetched
+        base=$(git merge-base "$local_sha" "refs/remotes/$remote/main" 2>/dev/null) ||
+            base=$(git hash-object -t tree /dev/null)   # nothing to compare with: everything is new
+    fi
+    files=$(git diff --name-only --no-renames "$base" "$local_sha") || {
+        echo "pre-push: could not list the pushed changes, so the regression check DID NOT RUN. Push stopped." >&2
+        exit 1
+    }
+    pushed="$pushed
+$files"
+    # The check runs on the files on disk, which may differ from the pushed commit.
+    on_disk="$on_disk
+$(git diff --name-only --no-renames "$local_sha")
+$(git ls-files --others --exclude-standard)"
+done
+changed=$(printf '%s\n' "$pushed" | agent_files | sort -u)
+stale=$(printf '%s\n' "$on_disk" | agent_files | sort -u)
+
+if [ -z "$changed" ]; then
+    echo "pre-push: no agent files in this push, regression check skipped."
+    exit 0
+fi
+
+warn_stale() {
+    [ -z "$stale" ] && return
+    echo "WARNING: the files being tested are not the ones being pushed. These differ on disk:"
+    printf '%s\n' "$stale" | sed 's/^/  /'
+}
+
+echo "pre-push: this push changes the agent:"
+printf '%s\n' "$changed" | sed 's/^/  /'
+warn_stale
+echo "Running the regression check (about 7 minutes, about \$0.18)."
+
+uv run --locked python -m complaint_agent.eval.regression </dev/null
+code=$?
+
+echo
+warn_stale
+case $code in
+    0) echo "pre-push: regression check passed."; exit 0 ;;
+    3) echo "pre-push: REGRESSION. Push stopped." >&2 ;;
+    *) echo "pre-push: the regression check DID NOT RUN (exit code $code). This is not a pass. Push stopped." >&2 ;;
+esac
+echo "To push anyway: git push --no-verify" >&2
+exit 1
