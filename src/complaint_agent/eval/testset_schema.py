@@ -1,4 +1,4 @@
-"""Schema for testset/candidates.jsonl (and, after freezing, questions.jsonl).
+"""Schema for testset/candidates.jsonl.
 
 This module is the single source of truth for:
   * what every field means and which values are allowed;
