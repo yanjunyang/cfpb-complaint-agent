@@ -1,0 +1,182 @@
+{
+ "commit": "08cbb74d36d2d0887008f0fd00a613dd0eeebf8b",
+ "c001_query": "I paid on time but the bank held or did not credit my payment and my card was restricted",
+ "comparisons": [
+  {
+   "a": "rrf",
+   "b": "vector",
+   "k": 10,
+   "primary": true,
+   "tuning": [
+    1,
+    1,
+    3
+   ],
+   "blind": [
+    2,
+    0,
+    3
+   ],
+   "all": [
+    3,
+    1,
+    6
+   ]
+  },
+  {
+   "a": "rrf",
+   "b": "vector",
+   "k": 20,
+   "primary": false,
+   "tuning": [
+    3,
+    0,
+    2
+   ],
+   "blind": [
+    1,
+    0,
+    4
+   ],
+   "all": [
+    4,
+    0,
+    6
+   ]
+  },
+  {
+   "a": "bm25",
+   "b": "vector",
+   "k": 10,
+   "primary": false,
+   "tuning": [
+    2,
+    1,
+    2
+   ],
+   "blind": [
+    1,
+    2,
+    2
+   ],
+   "all": [
+    3,
+    3,
+    4
+   ]
+  },
+  {
+   "a": "bm25",
+   "b": "vector",
+   "k": 20,
+   "primary": false,
+   "tuning": [
+    1,
+    2,
+    2
+   ],
+   "blind": [
+    0,
+    1,
+    4
+   ],
+   "all": [
+    1,
+    3,
+    6
+   ]
+  },
+  {
+   "a": "rrf",
+   "b": "bm25",
+   "k": 10,
+   "primary": false,
+   "tuning": [
+    1,
+    1,
+    3
+   ],
+   "blind": [
+    2,
+    1,
+    2
+   ],
+   "all": [
+    3,
+    2,
+    5
+   ]
+  },
+  {
+   "a": "rrf",
+   "b": "bm25",
+   "k": 20,
+   "primary": false,
+   "tuning": [
+    3,
+    1,
+    1
+   ],
+   "blind": [
+    2,
+    0,
+    3
+   ],
+   "all": [
+    5,
+    1,
+    4
+   ]
+  }
+ ],
+ "tuning_recall": {
+  "C-001": {
+   "vector@10": 0.2196969696969697,
+   "vector@20": 0.4772727272727273,
+   "bm25@10": 0.26136363636363635,
+   "bm25@20": 0.4772727272727273,
+   "rrf@10": 0.26136363636363635,
+   "rrf@20": 0.5189393939393939
+  },
+  "C-113": {
+   "vector@10": 0.6,
+   "vector@20": 0.8,
+   "bm25@10": 0.6,
+   "bm25@20": 0.6,
+   "rrf@10": 0.6,
+   "rrf@20": 1.0
+  },
+  "C-114": {
+   "vector@10": 0.5,
+   "vector@20": 0.8125,
+   "bm25@10": 0.5625,
+   "bm25@20": 1.0,
+   "rrf@10": 0.5,
+   "rrf@20": 0.9375
+  },
+  "C-115": {
+   "vector@10": 1.0,
+   "vector@20": 1.0,
+   "bm25@10": 1.0,
+   "bm25@20": 1.0,
+   "rrf@10": 1.0,
+   "rrf@20": 1.0
+  },
+  "C-116": {
+   "vector@10": 0.8888888888888888,
+   "vector@20": 1.0,
+   "bm25@10": 0.6666666666666666,
+   "bm25@20": 0.7777777777777778,
+   "rrf@10": 0.7777777777777778,
+   "rrf@20": 1.0
+  }
+ },
+ "unlabelled_in_top20": {
+  "tuning_by_retriever": {
+   "vector": 0,
+   "bm25": 0,
+   "rrf": 0
+  },
+  "blind_total": 1
+ }
+}
