@@ -1,7 +1,7 @@
 """Spec for the content grader: grade_content(question, trace) -> GradeResult.
 
-Rules: module docstring of src/complaint_agent/eval/grade_content.py (decided 2026-12-20, revised 2026-12-26, design §6).
-Two parts:
+Rules: module docstring of src/complaint_agent/eval/grade_content.py.
+Three parts:
   * EXPECTED: fake traces covering every branch, built below on three real questions: C-002 (needs 1
     citation, one relevant id 12513139), C-003 (empty answer) and C-078 (needs 2 citations, two relevant
     ids: checks that one is not enough). Branches the real traces never took live only here.
@@ -9,7 +9,7 @@ Two parts:
     composite, not this grader), and the six empty-answer questions of the 20261226 layer-2 trial.
     Line numbers are 1-based in each trace.jsonl.
   * SAYS_NONE_FOUND: wordings that are in no committed trace, among them two real wrong "Yes" answers.
-Only the decision logic, filters_cover() and says_none_found() are tested (§8 test admission).
+Only the decision logic, filters_cover() and says_none_found() are tested.
 """
 from itertools import zip_longest
 from pathlib import Path
@@ -171,7 +171,7 @@ def test_says_none_found(texts, expected):
 
 
 # (run dir, line) -> (passed, failure_subtype, irrelevant_cited)
-OLD = "20261220-194022-rag-trial", "20261220-194631-rag-trial"    # prompt before 2026-12-20 fix
+OLD = "20261220-194022-rag-trial", "20261220-194631-rag-trial"    # runs with the earlier system prompt
 NEW = "20261220-195415-rag-trial"
 L2 = "20261226-014218-l2-trial-content-r1-gpt-6.1-terra-low"
 EXPECTED_REPLAY = {

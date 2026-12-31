@@ -1,4 +1,4 @@
-"""Build the Chroma index the RAG tool searches (design §3 "RAG 工具与 build_index.py", §4).
+"""Build the Chroma index the RAG tool searches.
 
     data/processed/complaints.parquet  ->  stores/chroma/   (collection `complaint_chunks`)
 
@@ -37,7 +37,7 @@ CHROMA_PATH = ROOT / "stores" / "chroma"
 POOLS = ROOT / "testset" / "pools"
 COLLECTION = "complaint_chunks"
 
-# Frozen data -> expected values are constants (the pooling stack's numbers, reproduced 2026-12-16).
+# Frozen data -> expected values are constants (the numbers the pools were built on).
 EXPECTED_COMPLAINTS = 134_734
 EXPECTED_CHUNKS = 156_205
 

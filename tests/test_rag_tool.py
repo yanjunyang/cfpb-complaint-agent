@@ -1,9 +1,7 @@
-"""Tests for tools/rag_tool.py (design §3 "RAG 工具与 build_index.py").
+"""Tests for tools/rag_tool.py.
 
 A temporary Chroma collection with hand-picked 4-d vectors and an in-memory DuckDB for the vocabulary;
 never the real store or model. Scores are chosen so every ranking is tie-free.
-
-The `search()` tests describe the behaviour YJ implements; they fail with NotImplementedError until then.
 """
 import datetime as dt
 
@@ -132,7 +130,7 @@ def test_where_matches_the_stored_records(col):
 
 
 # --------------------------------------------------------------------------- #
-# search() — YJ implements; these fix the expected behaviour
+# search()
 # --------------------------------------------------------------------------- #
 
 def test_search_rejects_unknown_value_without_embedding(col, vocab):

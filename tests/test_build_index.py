@@ -1,4 +1,4 @@
-"""Tests for pipeline/build_index.py and embedding.py (design §3 "RAG 工具与 build_index.py").
+"""Tests for pipeline/build_index.py and embedding.py.
 
 Unit tests use a temporary Chroma directory and a deterministic fake embedder, never the real store or
 model. The last tests use the real model / real index and are skipped when those have not been built.

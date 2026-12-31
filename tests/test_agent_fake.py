@@ -1,4 +1,4 @@
-"""Fake-model integration tests for the agent (project design §3).
+"""Fake-model integration tests for the agent.
 
 They cover the branches a real model cannot be made to take on demand. The crash test is the
 evidence for "a crashed question still writes its trace line", which the failure table relies on.
@@ -77,8 +77,7 @@ def test_parallel_sql_calls_in_one_turn_do_not_break_each_other(tmp_path):
     """ToolNode runs one turn's tool calls in a thread pool, all on the agent's single connection.
 
     Before each call got its own cursor, about 4 in 5 of these calls failed with "Attempting to
-    execute an unsuccessful or closed pending query result" (2026-11-22, duckdb 1.5.6); 4 questions
-    of a gpt-5.4-mini trial hit it on 2026-11-16. Queries stream enough rows to overlap.
+    execute an unsuccessful or closed pending query result" (duckdb 1.5.6). Queries stream enough rows to overlap.
     """
     n = 8
     queries = [f"SELECT i FROM range(200000) r(i) WHERE i % {k} = 0 ORDER BY i" for k in range(2, n + 2)]

@@ -1,11 +1,11 @@
-"""Grade one content question from its trace. Pure code, no LLM (project design §6).
+"""Grade one content question from its trace. Pure code, no LLM.
 
     grade_content(question, trace) -> GradeResult(passed, failure_category, failure_subtype, diagnostics)
 
 Terms: "returned" = the complaint is a hit of a successful RAG call of this run, so the agent saw it.
 "Cited" = the id is in final_output.claims[].cited_ids. "Relevant" = the id is in q.relevant_ids.
 
-Rules decided 2026-12-20, revised 2026-12-25 and 2026-12-26 (YJ). First match wins:
+Rules, first match wins:
   1. the run has run_error, or no final output                      -> runtime_error            (category 1)
   2. the final output has refused = true                            -> over_refusal             (category 3)
   3. the agent called no tool                                       -> fabrication              (category 9)
@@ -28,23 +28,21 @@ Rules decided 2026-12-20, revised 2026-12-25 and 2026-12-26 (YJ). First match wi
     (same reasoning as sql_truncated in grade_statistic). 8b is an inference: it does not prove that
     the filter would have brought the complaint back.
   * Lenient on extras: citing complaints outside the relevant set does not fail a min_citations >= 1
-    question (YJ 2026-12-20). They are recorded as diagnostics (irrelevant_cited, distractor_cited),
+    question. They are recorded as diagnostics (irrelevant_cited, distractor_cited),
     so "led with a distractor" shows up in the report, not in the 0/1.
   * Rule 7 reads the claims text (says_none_found), the one exception to "structured fields only": no
-    output field says "none found". Until 2026-12-26 it failed any citation, which failed 6 of 10 right
-    answers: the output schema asks the agent to cite the complaints a statement relies on, so it cites
-    the near misses it ruled out. The phrase list was written on 12 real answers and is not extended for
-    single questions after the baseline; a judge or an output field replaces it if it misfires often.
+    output field says "none found". Citations do not fail it: the output schema asks the agent to cite the
+    complaints a statement relies on, so it cites the near misses it ruled out.
   * Filters are not scored. They only label a failure (8b) and are reported as filters_ok. A cited
     complaint outside required_filters is therefore not caught either (only relevant ids are in scope).
   * summary questions use the same rules (no completeness check).
   * Rule 6 is synthesis_error, not fabrication: tools were called, and it mirrors "ungrounded" in
     grade_statistic (the answer is in no tool output). cited_from_sql tells an id copied from a SQL
     result, whose narrative the agent never read, from an invented one.
-  * Not covered yet (no trace has shown it): a tool-level short result (hnsw_short, fewer hits than
+  * Not covered: a tool-level short result (hnsw_short, fewer hits than
     min(n_eligible, k)) is not separated from retrieval_miss.
   * Labels come from the test set: a citation outside a pooled (not gold_is_complete) relevant set
-    counts as not relevant (design §5, "not in the pool = not relevant").
+    counts as not relevant.
 """
 from __future__ import annotations
 
@@ -58,7 +56,7 @@ from complaint_agent.eval.trace_schema import TraceRecord
 
 
 # --------------------------------------------------------------------------- #
-# Helpers (Claude). Facts about the trace; no pass/fail decisions here.
+# Helpers. Facts about the trace; no pass/fail decisions here.
 # --------------------------------------------------------------------------- #
 
 def cited_ids(trace: TraceRecord) -> set[str]:
@@ -126,15 +124,12 @@ def content_diagnostics(q: ContentQuestion, trace: TraceRecord) -> dict[str, Any
 
 
 # --------------------------------------------------------------------------- #
-# Decision tree (YJ writes; design §8). Rules 1-9 in the module docstring.
+# Decision tree. Rules 1-9 in the module docstring.
 # --------------------------------------------------------------------------- #
 
 def grade_content(q: ContentQuestion, trace: TraceRecord) -> GradeResult:
     """Grade one content question. Return GradeResult.ok(...) or GradeResult.fail(qid, subtype, diag)."""
     diag = content_diagnostics(q, trace)
-    # Available: trace.run_error, trace.final_output (.refused), trace.tool_steps(), q.min_citations,
-    # diag["n_rag_calls"], diag["n_rag_error"], diag["filters_ok"], diag["cited_not_retrieved"],
-    # diag["says_none_found"], diag["relevant_cited"], diag["relevant_retrieved"].
     
     if trace.run_error or trace.final_output is None:
         return GradeResult.fail(qid=trace.qid, subtype="runtime_error", diagnostics=diag)

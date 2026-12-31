@@ -14,8 +14,8 @@ Same method as experiments/draft_layer1_candidates.py: every question is a spec 
     PYTHONPATH=src uv run python experiments/draft_layer2_candidates.py            # check only
     PYTHONPATH=src uv run python experiments/draft_layer2_candidates.py --write    # rewrite files
 
-It reads only DuckDB and the pool files. The pools were built once, on 2026-11-16, with a temporary
-retrieval stack that has since been deleted (see layer2_coverage.md); this script cannot rebuild them.
+It reads only DuckDB and the pool files. The pools were built once with a temporary
+retrieval stack (see layer2_coverage.md); this script cannot rebuild them.
 
 RELEVANCE IS NOT DECIDED HERE. Questions that need relevance labels are written with status
 "unlabelled", empty relevant IDs and gold_is_complete = false. `probable` IDs are the question
@@ -38,10 +38,9 @@ CANDIDATES = ROOT / "testset" / "candidates.jsonl"
 POOLS = ROOT / "testset" / "pools"
 COVERAGE = ROOT / "testset" / "layer2_coverage.md"
 LABELLING = ROOT / "testset" / "layer2_labelling.md"
-# Written once on 2026-11-16 by the deleted retrieval stack; kept here (not in a separate file) so the
-# measurements survive regeneration. The separate note and raw JSON were removed in commit 6230844.
+# Measured once with the temporary retrieval stack; kept here so the measurements survive regeneration.
 CREATED = "2026-11-16"
-POOL_K = 20                # depth per retriever (vector, BM25, RRF); pooling decision, first value
+POOL_K = 20                # depth per retriever (vector, BM25, RRF)
 WHOLE_SCOPE_MAX = 30       # scopes with at most this many narratives are pooled whole
 
 # ---- values exactly as in the data --------------------------------------------- #

@@ -14,7 +14,7 @@ Two steps, kept apart on purpose:
     uv run python -m complaint_agent.eval.runner run --variant no-values --ids ... --label l1-tuning-novalues
     uv run python -m complaint_agent.eval.runner report runs/<run_id> [runs/<run_id> ...]
 
-Rules (project design §6):
+Rules:
   * Success is x/n per repeat, never an average of repeats. A question listed in the manifest
     with no trace line (the process was killed) counts as a runtime error; n never shrinks.
   * Repeats: Terra only runs at temperature 1, so one run is one sample. The report shows every
@@ -26,7 +26,7 @@ Rules (project design §6):
     writes are priced separately when the trace has them; otherwise every input token is charged
     the list price and the report says which basis it used.
   * The default report has totals only. Per-question outcomes need --per-question: do not use
-    it on the blind set (design §5, blind rule 2).
+    it on the blind set.
 """
 from __future__ import annotations
 
@@ -65,9 +65,7 @@ GRADERS: dict[str, Callable[[Any, TraceRecord], GradeResult]] = {
     "composite": grade_composite,
 }
 
-# Configurations for ablations (design §7). "full" passes nothing, so the agent takes its default path.
-# Up to 2026-12-20 that path was the 2026-12-12 layer-1 baseline; since the RAG tool joined the agent it
-# is SQL + RAG, and tool_description_sha256 differs from the baseline manifests (accepted 2026-12-20).
+# Configurations for ablations. "full" passes nothing, so the agent takes its default path (SQL + RAG).
 # "no-values": the SQL tool description lists no values, and the system prompt no longer says it does.
 VARIANTS = ("full", "no-values")
 PROMPT_LISTS_VALUES = "lists the columns, the values and the date range"
@@ -380,16 +378,16 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
                      "max": max(costs) if costs else None,
                      "basis": dict(Counter(r["cost_basis"] for r in rows))},
         "llm_calls_mean": sum(r["llm_calls"] for r in rows) / len(rows) if rows else None,
-        # design §6: questions that recovered / questions with at least one SQL error or empty result
+        # questions that recovered / questions with at least one SQL error or empty result
         "sql_self_correction": {"corrected": sum(bool(r["diagnostics"].get("self_corrected")) for r in had_problem),
                                 "with_error_or_empty": len(had_problem),
                                 "n_sql_error": sum(r["diagnostics"].get("n_sql_error", 0) for r in rows),
                                 "n_sql_empty": sum(r["diagnostics"].get("n_sql_empty", 0) for r in rows)},
         "ungrounded_but_correct": sum(bool(r["diagnostics"].get("ungrounded_but_correct")) for r in rows),
-        # content questions: passed, but also cited complaints outside the relevant set (lenient rule, §6)
+        # content questions: passed, but also cited complaints outside the relevant set (lenient rule)
         "passed_with_irrelevant_citation": sum(bool(r["passed"] and r["diagnostics"].get("irrelevant_cited"))
                                                for r in rows),
-        # composite questions, both for a person to look at (§6). `is False`: None = not a rag_to_sql question
+        # composite questions, both for a person to look at. `is False`: None = not a rag_to_sql question
         "passed_without_surface_name": sum(r["passed"] and r["diagnostics"].get("surface_name_in_query") is False
                                            for r in rows),
         "cited_unlabelled": sum(bool(r["diagnostics"].get("cited_unlabelled")) for r in rows),
@@ -436,7 +434,7 @@ def build_report(run_dirs: list[Path], questions: list[Any], prices: dict[str, A
     }
 
 
-# What a blind-set report may contain (design §5 freeze rule 2): x/n per repeat (also by question type),
+# What a blind-set report may contain: x/n per repeat (also by question type),
 # latency and cost. No failure categories, no diagnostics, no stability counts, no per-question rows.
 BLIND_SUMMARY_KEYS = ("n", "passed", "by_type", "latency_ms", "cost_usd", "llm_calls_mean")
 BLIND_REPORT_KEYS = ("generated_at", "n_questions", "repeats", "passed_per_repeat", "passed_range",
@@ -611,7 +609,7 @@ def main(argv: list[str] | None = None) -> int:
     run_p.add_argument("--label", default="eval", help="short name for this configuration")
     run_p.add_argument("--no-warmup", action="store_true")
     run_p.add_argument("--variant", choices=VARIANTS, default="full",
-                       help="configuration (design §7 ablation); default: the layer-1 baseline")
+                       help="ablation configuration; default: the full agent")
     report_p.add_argument("run_dirs", nargs="+", type=Path)
     report_p.add_argument("--out", type=Path, help="default: <first run dir>-report")
     args = parser.parse_args(argv)

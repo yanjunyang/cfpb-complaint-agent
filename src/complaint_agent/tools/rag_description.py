@@ -1,4 +1,4 @@
-"""RAG tool description: the usage rules the model sees on every call (rules and reasons: design §3)."""
+"""RAG tool description: the usage rules the model sees on every call."""
 
 from __future__ import annotations
 

@@ -119,7 +119,7 @@ def test_null_values_not_listed(con):
 
 
 # --------------------------------------------------------------------------- #
-# No-values variant (ablation, design §7): only the value listings and rule 3 go
+# No-values variant (ablation): only the value listings and rule 3 go
 # --------------------------------------------------------------------------- #
 
 

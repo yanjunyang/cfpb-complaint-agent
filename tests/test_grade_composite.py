@@ -1,6 +1,6 @@
-"""Spec for the composite grader: grade_composite(question, trace) -> GradeResult. Review EXPECTED first.
+"""Spec for the composite grader: grade_composite(question, trace) -> GradeResult.
 
-Rules: module docstring of src/complaint_agent/eval/grade_composite.py (decided 2026-12-26, revised 2026-12-27, design §6).
+Rules: module docstring of src/complaint_agent/eval/grade_composite.py.
   * EXPECTED: fake traces on four real questions, one difference per case:
       C-094  sql_to_rag        which company has the most ATM / debit card complaints -> Wells Fargo, 1 example
       C-093  sql_to_rag        the top two companies -> Chase and Citibank, 1 example each
@@ -99,7 +99,7 @@ EXPECTED = {
     "s2r_guess_then_lookup": (trace("C-094", [LOOKUP, WF_RAG], REL), False, "entity_unsupported"),
     "s2r_listed_not_counted": (trace("C-094", [sql("SELECT DISTINCT company FROM complaints", [[CHIME], [WF]]), WF_RAG], REL),
                              False, "entity_unsupported"),
-    # guessed, retrieved, then the count confirmed it: the order does not matter (YJ 2026-12-27)
+    # guessed, retrieved, then the count confirmed it: the order does not matter
     "s2r_counted_later":    (trace("C-094", [LOOKUP, WF_RAG, RANKING], REL), True, None),
 
     # sql_to_rag: citations
@@ -123,7 +123,7 @@ EXPECTED = {
                              False, "sql_semantic"),
     "cmp_truncated":        (trace("C-108", [{**SIDES_BAD, "truncated": True}, CHASE_108, BOFA_108], BOTH_108, "12 and 6."),
                              False, "sql_truncated"),
-    # decided by YJ 2026-12-26: the text is enough, the counts need not be in a SQL result
+    # the text is enough, the counts need not be in a SQL result
     "cmp_right_without_sql": (trace("C-108", [SIDES_BAD, CHASE_108, BOFA_108], BOTH_108, SAYS), True, None),
     "cmp_same_bank_twice":  (trace("C-108", [SIDES, CHASE_108, BOFA_108], ["14036853", "14243392"], SAYS), False, "relevant_not_cited"),
 
@@ -132,11 +132,11 @@ EXPECTED = {
     "r2s_guess_then_check": (trace("C-098", [GUESS, CASH_APP_IN_BLOCK, FINAL], value=3575.0), True, None),
     "r2s_from_memory":      (trace("C-098", [GUESS, FINAL], value=3575.0), False, "tool_selection"),
     "r2s_not_in_hits":      (trace("C-098", [rag("C-098", None, ["900"]), FINAL], value=3575.0), False, "entity_unsupported"),
-    # counts first, confirms in the narratives afterwards: the order does not matter (YJ 2026-12-26)
+    # counts first, confirms in the narratives afterwards: the order does not matter
     "r2s_count_then_check": (trace("C-098", [GUESS, FINAL, CASH_APP_IN_BLOCK], value=3575.0), True, None),
-    # the search has nothing to do with Cash App: passes, but surface_name_in_query is False (YJ 2026-12-26)
+    # the search has nothing to do with Cash App: passes, but surface_name_in_query is False
     "r2s_unrelated_search": (trace("C-098", [GUESS, FINAL, FEES_IN_BLOCK], value=3575.0), True, None),
-    # number and company right, but the cited complaint was never returned (YJ 2026-12-27)
+    # number and company right, but the cited complaint was never returned
     "r2s_cites_unreturned": (trace("C-098", [CASH_APP, FINAL], ["900"], value=3575.0), False, "ungrounded_citation"),
     "r2s_wrong_number":     (trace("C-098", [CASH_APP, sql("SELECT COUNT(*) FROM complaints", [[4105]])], value=4105.0),
                              False, "sql_semantic"),

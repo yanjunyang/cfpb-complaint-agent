@@ -1,12 +1,14 @@
 """Retrieval ablation: exact vector search, BM25 and RRF on the 10 retrieval-sensitive layer-2 questions.
 
-No agent and no LLM. Rules, fixed before the run: design doc section 7 "检索消融".
+No agent and no LLM. Rules, fixed before the run:
+- the primary comparison is hybrid (RRF) against vector at recall@10; the others are listed, not concluded from;
+- questions are paired; a difference needs at least 6 wins and 0 losses, or at least 8 wins and 1 loss.
 
     PYTHONPATH=src uv run python experiments/retrieval_ablation.py --pool-c001   # C-001 pool only, for labelling
     PYTHONPATH=src uv run python experiments/retrieval_ablation.py               # the comparison
 
 All three retrievers rank the same chunks after the same filter, with the pooling query of the question.
-BM25 is recomputed for every question with the December stop list; ranks stored in testset/pools are used
+BM25 is recomputed for every question with the stop list of add_layer2_questions.py; ranks stored in testset/pools are used
 only to check the vector side. Blind questions: win / loss / tie counts and one unlabelled total are the only
 things printed or written, never a recall or a question id with a result.
 """
@@ -118,7 +120,7 @@ def load_scopes(questions: dict, sensitive: list[str]) -> list[dict]:
             for s in c001_scopes(q):
                 ids = {r["complaint_id"] for r in labels
                        if pool[r["complaint_id"]]["filters"]["company"] == s["filters"]["company"]}
-                # Complaints YJ confirmed earlier count as relevant even if no retriever put them in the pool.
+                # Complaints a human confirmed earlier count as relevant even if no retriever put them in the pool.
                 known = set(q["relevant_ids_by_entity"][s["filters"]["company"]])
                 out.append({**s, "labelled": ids | known, "stored": None,
                             "relevant": {r["complaint_id"] for r in labels if r["label"] == "R"} & ids | known})

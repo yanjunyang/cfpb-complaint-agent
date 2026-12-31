@@ -1,6 +1,6 @@
 """Unit tests for clean_narrative(). Inputs are real fragments found by profile_redactions.py
-(complaint_id in the comment), shortened. Expected outputs encode the agreed rules:
-  
+(complaint_id in the comment), shortened. Expected outputs encode the cleaning rules:
+
   R1  year-visible dates (XX/XX/2025, XX/XX/24, XXXX/XXXX/2024, XX/XX/scrub>/2024) -> [DATE] 2025
   R2  year-hidden dates -> [DATE]. Month/day are XX/XX/ (98.9% of date-like tokens) or XXXX/XXXX/
       (~150); year part is exactly XXXX, year> or scrub>.

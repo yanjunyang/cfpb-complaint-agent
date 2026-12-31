@@ -12,7 +12,7 @@ a shared building block would repeat in every question. The queries here share n
   * rankings use counting / self-joins / LIMIT, never ROW_NUMBER.
 A third column shows what the agent answered in a trial run, when a trace is given: a different
 model deriving the number its own way. Agreement of all three is evidence, not proof; a human
-still signs off each gold (design doc section 5).
+still signs off each gold.
 """
 from __future__ import annotations
 

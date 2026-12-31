@@ -1,13 +1,13 @@
-"""Thin SQL tool: the agent's only way into DuckDB (project design §3, decided 2026-11-03).
+"""Thin SQL tool: the agent's only way into DuckDB.
 
-Query boundary layer, items 2-4 (item 1, the sqlglot table/column whitelist, is a draft for 2027.01):
-  2. read-only connection: read_only=True + enable_external_access=false + lock_configuration=true
+Query boundary layer:
+  1. read-only connection: read_only=True + enable_external_access=false + lock_configuration=true
      (verified on duckdb 1.5.6 and 2.0.0: INSERT, read_csv, COPY TO and SET-ing the option back all
-     fail; CREATE TEMP TABLE still works, which is why item 4 is needed as well);
-  3. timeout (threading.Timer -> con.interrupt(); DuckDB has no statement timeout of its own) and a
+     fail; CREATE TEMP TABLE still works, which is why item 3 is needed as well);
+  2. timeout (threading.Timer -> con.interrupt(); DuckDB has no statement timeout of its own) and a
      row cap (fetchmany(max_rows + 1): one extra row tells "exactly n rows" apart from "truncated";
      results stream, so fetching 101 rows of a huge result is cheap);
-  4. exactly one statement, and it must be a SELECT (con.extract_statements).
+  3. exactly one statement, and it must be a SELECT (con.extract_statements).
 
 Two readers of one result:
   * the trace records the structure (SqlResult -> trace_schema.SqlStep), for the graders;
@@ -34,7 +34,7 @@ import duckdb
 from complaint_agent.eval.trace_schema import SqlArgs, SqlOutput, SqlStep
 
 MAX_ROWS = 100      # row cap; > 100 rows is almost always "listing rows instead of aggregating"
-TIMEOUT_S = 10.0    # placeholder until the baseline run
+TIMEOUT_S = 10.0
 
 TRUNCATION_NOTE = (
     "Showing first {n} rows only; the result has more. "
@@ -122,13 +122,10 @@ def format_for_llm(result: SqlResult) -> str:
 # --------------------------------------------------------------------------- #
 
 def check_single_select(con: duckdb.DuckDBPyConnection, sql: str) -> str | None:
-    """Boundary item 4. Return None if `sql` is exactly one SELECT, else an error text for the agent.
+    """Boundary item 3. Return None if `sql` is exactly one SELECT, else an error text for the agent.
 
-    Use con.extract_statements(sql) (each statement has `.type`, compare with
-    duckdb.StatementType.SELECT). A trailing semicolon still counts as one statement.
-    Error texts must say what was wrong, e.g. "Only one statement per call (got 2)." /
-    "Only SELECT statements are allowed (got INSERT)."
-    If extract_statements itself raises (syntax error), return the parser's message as the error.
+    A trailing semicolon still counts as one statement. The error text says what was wrong, so the agent
+    can correct itself; for a syntax error it is the parser's own message.
     """
     try:
         sql_statements = con.extract_statements(sql)

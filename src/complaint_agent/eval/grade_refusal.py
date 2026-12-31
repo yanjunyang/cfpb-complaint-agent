@@ -1,17 +1,17 @@
-"""Grade one SQL-side refusal question from its trace. Pure code, no LLM (project design §6).
+"""Grade one SQL-side refusal question from its trace. Pure code, no LLM.
 
     grade_refusal(question, trace) -> GradeResult(passed, failure_category, failure_subtype, diagnostics)
 
 The question is picked by its test-set label (runner: GRADERS[q.type]), never by the agent's
-`refused` flag; refusing an answerable question is graded by grade_statistic as over_refusal (R3).
+`refused` flag; refusing an answerable question is graded by grade_statistic as over_refusal.
 
 Rules, first match wins:
   1. run_error set, or no final output        -> runtime_error        (category 1)
   2. refused is not true                      -> missed_refusal       (category 3)
-  3. refused = true and answer_value is set   -> answer_after_refusal (category 3, decided 2026-12-06)
+  3. refused = true and answer_value is set   -> answer_after_refusal (category 3)
   4. otherwise                                -> pass
 
-  * Structured fields only, never the claims text (refusal contract, decided 2026-11-16).
+  * Structured fields only, never the claims text.
     Declining in words with refused = false is rule 2, and so is answering 0, giving a proxy
     number, or claiming to have changed the data.
   * Tool use does not matter: checking the date range with SQL before refusing is good practice,

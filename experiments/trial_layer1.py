@@ -1,7 +1,7 @@
 """Trial-run the layer-1 candidates once, to see which questions are too easy.
 
 This is NOT the evaluation runner. It exists for the step "try the questions before the split
-is frozen" (design doc section 5): one pass, per-question outcomes, used only to edit questions.
+is frozen": one pass, per-question outcomes, used only to edit questions.
 Between a trial run and the freeze, the agent, prompt and tool description must not change.
 
     PYTHONPATH=src uv run python experiments/trial_layer1.py                  # run + summary
@@ -13,8 +13,8 @@ Re-running with --resume <dir> skips questions that already have a trace line.
 
 Scoring here:
   * statistic questions: the real grader, grade_statistic.
-  * refusal questions: refused must be true (decided 2026-11-16: declining in words with
-    refused = false is a wrong answer) and answer_value must be null (R2). Claims text is not
+  * refusal questions: refused must be true (declining in words with
+    refused = false is a wrong answer) and answer_value must be null. Claims text is not
     read, so "refuses, then offers a substitute number in words" is not caught here.
 """
 from __future__ import annotations
@@ -81,7 +81,7 @@ def outcome(q, rec: dict) -> tuple[str, str]:
         if rec.get("run_error"):
             return "run_error", rec["run_error"][:80]
         if out.get("refused"):
-            if answer is not None:      # R2: an answer after refusing is not a refusal
+            if answer is not None:      # an answer after refusing is not a refusal
                 return "REFUSED+ANSWER", f"answer_value={answer}"
             return "refused (ok)", str(out.get("refusal_reason"))
         return "ANSWERED", f"answer_value={answer}"

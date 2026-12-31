@@ -1,6 +1,6 @@
 """Split the 46 layer-2 questions 23 : 23 into a tuning set and a blind set, by question family.
 
-Rules (decided by YJ, 2026-12-30):
+Rules:
 - Two questions are one family when their relevance criterion is word for word the same, or when they
   search the same complaints (identical filters). Testing the same skill (refuse when there is no
   narrative, retrieve before counting) does not make a family. A family goes to one side.
@@ -43,7 +43,7 @@ FAMILIES: dict[str, list[str]] = {
 PINNED_TUNING = ["C-001", "C-081", "C-101"]                # with their whole families
 
 # More than 20 narratives in scope, and 20 random ones would usually not contain enough examples
-# (design doc section 5, "第二层加题"): the only questions on which retrieval quality can show.
+# the only questions on which retrieval quality can show.
 RETRIEVAL_SENSITIVE = ["C-001", "C-088", "C-089", "C-090", "C-094", "C-112", "C-113", "C-114", "C-115", "C-116"]
 
 # Blind set, inclusive bounds.

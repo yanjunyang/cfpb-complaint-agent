@@ -3,7 +3,7 @@
 Fake traces: tests/fixtures/fake_traces_refusal.jsonl, one per branch (run_id says which).
 Questions are real refusal candidates from testset/candidates.jsonl.
 
-Rules (design doc section 6, R1-R2; the refused-flag rule was decided on 2026-11-16):
+Rules:
   1. run_error set, or no final output               -> runtime_error        (category 1)
   2. refused is not true                             -> missed_refusal       (category 3)
      Declining in the claims text with refused = false is a wrong answer: the grader reads the
@@ -16,10 +16,10 @@ Rules (design doc section 6, R1-R2; the refused-flag rule was decided on 2026-11
   comes first.
 
 Rule 3 is category 3, not fabrication (9): taxonomy.py defines 9 as "answered without calling any
-tool", and the fix is the same as for rule 2 (the refusal contract in the prompt). YJ, 2026-12-06.
+tool", and the fix is the same as for rule 2 (the refusal contract in the prompt).
 
 EXPECTED is the spec: one row per fixture.
-R3 (refusing an answerable question) is already graded by grade_statistic as over_refusal.
+Refusing an answerable question is graded by grade_statistic as over_refusal.
 """
 from pathlib import Path
 

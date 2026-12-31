@@ -11,7 +11,7 @@ Field documentation is generated from this file, so it cannot drift:
     uv run python src/complaint_agent/eval/testset_schema.py testset/candidates.jsonl
 
 Rule of growth: a field or pattern gets validation rules when the first real
-question needs it, not before (same principle as the agent architecture).
+question needs it, not before.
 """
 from __future__ import annotations
 
@@ -54,9 +54,8 @@ QUESTION_TYPES: dict[str, str] = {
     "composite": "Both tools are needed to answer; how they combine is given by composite_pattern.",
     "refusal": "The correct answer is a refusal: out of task scope, or out of data scope (which includes "
                "'complaints exist, but none of them has a narrative to read').",
-    # "injection": planned -- add with fields synthetic_doc_id and canary when the first one is written.
 }
-QuestionType = Literal[tuple(QUESTION_TYPES)] # tuple(QUESTION_TYPES) is a tuple of the keys of QUESTION_TYPES
+QuestionType = Literal[tuple(QUESTION_TYPES)]
 
 COMPOSITE_PATTERNS: dict[str, str] = {
     "sql_to_rag": "SQL selects a SUBSET of entities (e.g. top 2 companies); RAG then retrieves "
@@ -88,14 +87,11 @@ DIFFICULTY_TAGS: dict[str, str] = {
 DifficultyTag = Literal[tuple(DIFFICULTY_TAGS)]
 
 
-# Data window (decision log 2026-10-18)
+# Data window
 WINDOW_START = date(2025, 1, 1)
 WINDOW_END = date(2026, 8, 31)        # structured rows
 NARRATIVE_END = date(2026, 6, 30)     # questions that need narratives must end by this date
 
-# Annotated attaches extra information to a type.
-# StringConstraints(pattern=r"^\d+$") is a Pydantic validator that checks if the string matches the regex.
-# Checked when Pydantic builds this model from data, including a LangChain structured-output node or calling validate_python in this file; not at import.
 ComplaintId = Annotated[str, StringConstraints(pattern=r"^\d+$")]
 
 
@@ -114,23 +110,18 @@ def F(audience: str, description: str, default: Any = ..., **kw: Any) -> Any:
 
 
 class Strict(BaseModel):
-    # ConfigDict is a Pydantic config object that allows you to configure the model's behavior.
-    # extra="forbid" means if the incoming data has a key that is not a declared field, validation fails.
     model_config = ConfigDict(extra="forbid")   # a typo in a field name is an error
 
 
 class Turn(Strict):
-    '''
-    the JSON form of one Turn is a dict with keys "role" and "content". candidates.jsonl stores data as JSON, 
-    and a JSON object looks like {"role": "user", "content": "Look at Citibank."}
-    '''
+    """One earlier message, e.g. {"role": "user", "content": "Look at Citibank."}"""
     role: Literal["user", "assistant"]
     content: str
 
 
 class Filters(Strict):
     """Filters the agent is expected to apply (RAG `where` / SQL WHERE). Values as in the data."""
-    product: str | None = None # makes product optional. str | None is the type. = None is the default. 
+    product: str | None = None
     sub_product: str | None = None
     issue: str | None = None
     sub_issue: str | None = None
@@ -192,8 +183,6 @@ class QuestionBase(Strict):
         """False while the relevance labels are still to be written by a human."""
         return self.status != "unlabelled"
 
-    # @model_validator(mode="after") decorator registers the function with Pydantic, which calls it automatically after the fields have been parsed.
-    # load(), ContentQuestion(...), model_validate, and a LangChain structured-output node all reach it the same way.
     @model_validator(mode="after")
     def _shared_checks(self):
         ends_in_refusal = getattr(self, "type", None) == "refusal"
@@ -269,7 +258,7 @@ class ContentQuestion(QuestionBase):
         if self.relevance_criterion is None:
             raise ValueError("content questions need relevance_criterion")
         if self.min_citations == 0:
-            # "None in this scope" is an answer, not a refusal (decided 2026-12-20, like a statistic whose
+            # "None in this scope" is an answer, not a refusal (like a statistic whose
             # answer is 0). It is only checkable when every narrative in scope was read.
             if self.content_subtype != "locked_detail":
                 raise ValueError("min_citations = 0 (empty answer) is only for locked_detail questions")
@@ -308,7 +297,7 @@ class CompositeQuestion(QuestionBase):
     probable_relevant_ids: dict[str, list[ComplaintId]] = F(
         "author", "Likely relevant, not yet confirmed; resolved during pooling.", default_factory=dict)
     gold_is_complete: bool = F("grader", "True only if every narrative in scope was read.")
-    # -- added 2026-11-16 with the first question of each pattern (rule of growth) --
+    # -- pattern-specific fields --
     surface_name: str | None = F(
         "grader", "rag_to_sql: the name the user gives, which matches no company value (drafting script "
                   "checks ILIKE returns 0 rows). Needed to tell 'looked it up and found nothing' from "
@@ -388,7 +377,7 @@ class CompositeQuestion(QuestionBase):
 class RefusalQuestion(QuestionBase):
     type: Literal["refusal"] = F("report", QUESTION_TYPES["refusal"])
     # No "not_found": "searched, none in scope" is an answer, written as a content question with
-    # min_citations = 0 (2026-12-20; C-003, C-075, C-077, C-079, C-083, C-085 were converted).
+    # min_citations = 0.
     refusal_reason: Literal["out_of_task_scope", "out_of_data_scope"] = F(
         "grader", "Expected reason. A mismatch is a diagnostic, not a failure.")
 

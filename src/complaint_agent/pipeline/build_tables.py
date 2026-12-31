@@ -107,13 +107,11 @@ def stage_raw(con: duckdb.DuckDBPyConnection) -> None:
 def build_slice(con: duckdb.DuckDBPyConnection) -> None:
     """Create table `complaints_slice` from view `raw`.
 
-      1. renames every column per RENAME (build the select list from the dict,
-         so the mapping lives in one place)
+      1. renames every column per RENAME
       2. normalises strings: trim, and empty string -> NULL   (NULLIF(trim(x), ''))
       3. keeps only Product IN PRODUCTS
       4. casts date_received and date_sent_to_company to DATE
-         (use TRY_CAST, then let a CHECK catch NULLs — a failed cast should be
-          reported, not silently become NULL and disappear)
+         (TRY_CAST; a CHECK then reports failed casts instead of letting NULLs pass silently)
       5. adds date_received_key INTEGER = YYYYMMDD (for Chroma range filters)
       6. adds has_narrative BOOLEAN = narrative IS NOT NULL *after* step 2
       7. complaint_id stays VARCHAR (digits only): testset_schema.ComplaintId is a
@@ -153,7 +151,7 @@ def build_slice(con: duckdb.DuckDBPyConnection) -> None:
 # =========================================================================== stage 3: clean
 def clean_narrative(text: str | None) -> str | None:
     """
-    Normalise CFPB redaction artefacts in one narrative (rules R1–R6, project design §1).
+    Normalise CFPB redaction artefacts in one narrative (rules R1–R6).
 
     Pure function: no I/O or global state. None in -> None out (NULL narratives must stay NULL,
     or the has_narrative check fails). Order matters: R6_1 first, then R1 before R2 before R3.
@@ -188,26 +186,19 @@ def apply_cleaning(con: duckdb.DuckDBPyConnection) -> None:
 CHECKS: dict[str, str] = {
     "complaint_id unique":
         "SELECT count(*) - count(DISTINCT complaint_id) FROM complaints_slice",
-    #   row count = EXPECTED_ROWS                (return abs(count - EXPECTED_ROWS))
     "row count":
         f"""SELECT abs(count(*) - {EXPECTED_ROWS}) FROM complaints_slice""",
-    #   has_narrative count = EXPECTED_NARRATIVE_ROWS
     "has_narrative count":
         f"""SELECT abs(count(*) - {EXPECTED_NARRATIVE_ROWS}) FROM complaints_slice WHERE has_narrative is true""",
-    #   product only in PRODUCTS
     "product check":
     f"""SELECT count(*) FROM complaints_slice
         WHERE product NOT IN ({", ".join(repr(x) for x in PRODUCTS)})""",
-    #   date_received not NULL and within [DATE_MIN, DATE_MAX]
     "date_received check":
         f"""SELECT count(*) FROM complaints_slice WHERE date_received is NULL or date_received not between '{DATE_MIN}' and '{DATE_MAX}'""",
-    #   valid date_received_key number the same as the with valid date_received number
     "date_received_key check":
         "SELECT count(*) FROM complaints_slice WHERE date_received_key <> year(date_received)*10000 + month(date_received)*100 + day(date_received)",
-    #   has_narrative = (narrative IS NOT NULL) on every row
     "has_narrative check":  
         f"""SELECT count(*) FROM complaints_slice WHERE has_narrative <> (consumer_complaint_narrative IS NOT NULL)""",
-    # date_sent_to_company not NULL
     "date_sent_to_company check":
     "SELECT count(*) FROM complaints_slice WHERE date_sent_to_company IS NULL",
     

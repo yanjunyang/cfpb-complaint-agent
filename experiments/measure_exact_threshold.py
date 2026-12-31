@@ -1,4 +1,4 @@
-"""Measure the exact-search threshold for the RAG tool (design §3 "RAG 工具与 build_index.py", 检索).
+"""Measure the exact-search threshold for the RAG tool.
 
 The RAG tool counts the eligible chunks for a filter (n_eligible). At or below a threshold it fetches
 their vectors and ranks them exactly with numpy; above it, it asks HNSW. Exact is always correct, HNSW

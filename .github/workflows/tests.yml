@@ -4,8 +4,6 @@
 # that need stores/complaints.duckdb are skipped here (-rs prints which ones). Those, plus the
 # start-up schema check in sql_description.py, are what catch drift in the real store; run
 # `uv run pytest` locally after a rebuild.
-#
-# The evaluation regression run (agent + blind set + thresholds) is a separate job, planned for 2026.12.
 
 name: tests
 

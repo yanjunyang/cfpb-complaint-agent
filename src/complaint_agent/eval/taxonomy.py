@@ -1,14 +1,13 @@
-"""Failure taxonomy shared by every grader (project design §6, 失败分类表).
+"""Failure taxonomy shared by every grader.
 
 Single source of truth for the main failure categories. Every grader -- statistic, refusal,
 content, composite, injection -- labels a failed question with exactly one of these, so results
 from different question types can be added up into one failure table.
 
   * The number is the check order: categories are tested 1 -> 9 and the FIRST match is the
-    main label. Keep the numbers stable; reports and the design doc refer to them.
+    main label. Keep the numbers stable; reports refer to them.
   * Each category maps to one kind of fix. Finer detail (which fix inside a category, e.g.
     truncated vs semantic SQL error) is a grader's failure_subtype, mapped back to a number here.
-  * English only (the repo is public); the Chinese names live in the design doc.
 """
 from __future__ import annotations
 

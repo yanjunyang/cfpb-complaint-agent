@@ -28,13 +28,11 @@ import pydantic
 
 load_dotenv()
 
-# Set database connection
 ROOT = Path(__file__).resolve().parents[3]
 STORE = ROOT / "stores" / "complaints.duckdb"
 # Rules for answering and refusing. Read once at construction; the runner records its sha256.
 SYSTEM_PROMPT = ROOT / "config" / "prompts" / "system.md"
 
-# Build SQL tool
 def build_sql_tool(con, sql_description: str | None = None) -> BaseTool:
     if sql_description is None:
         description = build_sql_tool_description(con=con, max_rows=MAX_ROWS)
@@ -64,23 +62,11 @@ RAG_TOOL = "rag_search_tool"
 
 
 def build_rag_tool(col, embedder, vocab: dict[str, frozenset[str]]) -> BaseTool:
-    """The RAG tool the model calls (design §3 "接入 agent"). Written by YJ; spec: tests/test_agent_fake.py
-    test_rag_run_*. `col`, `embedder`, `vocab` are built once in cfpb_Agent.__init__ and shared by all calls.
+    """The RAG tool the model calls. `col`, `embedder` and `vocab` are built once in cfpb_Agent.__init__
+    and shared by all calls.
 
-    What it must do, mirroring build_sql_tool:
-      * name RAG_TOOL, description RAG_DESCRIPTION, args_schema RagArgs (the model sees RagArgs' field
-        descriptions as the parameter schema);
-      * one call: RagArgs -> rag_tool.search(col, embedder, args, vocab) -> RagResult;
-      * trace: config["configurable"]["recorder"].add_rag_step(result.to_step(args));
-      * return rag_tool.format_for_llm(result) (ids, company, product, text; no score, no n_eligible).
-
-    Things to decide while writing (they are not settled in the design):
-      * With args_schema=RagArgs the tool function receives the fields as keyword arguments, plus `config`
-        (annotate it Annotated[RunnableConfig, InjectedToolArg], as in sql_select_tool). Rebuild RagArgs from
-        the kwargs; RagArgs.filters() and to_step(args) need the model, not a dict.
-      * A call whose arguments fail RagArgs validation (k = 50, bad date) never reaches the function:
-        ToolNode returns the validation error to the model and no RagStep is written. Same as SQL today
-        (`query: str` practically never fails). Accept, or record it?
+    A call whose arguments fail RagArgs validation (k = 50, bad date) never reaches the function: ToolNode
+    returns the validation error to the model and no RagStep is written.
     """
     description = RAG_DESCRIPTION
 
@@ -170,7 +156,7 @@ class cfpb_agent_trace_recorder():
         self.steps.append(sql_step)
 
     def add_rag_step(self, rag_step: RagStep):
-        """Written by YJ. Same as add_sql_step: steps are kept in call-completion order."""
+        """Same as add_sql_step: steps are kept in call-completion order."""
         self.steps.append(rag_step)
     
     def add_final_output(self, final_output: FinalOutput):
@@ -236,7 +222,7 @@ class cfpb_Agent():
         embedder=None,
         vocab: dict[str, frozenset[str]] | None = None,
     ):
-        self.llm_call_cap = 8  # counts LLM calls, not tool calls; placeholder until baseline
+        self.llm_call_cap = 8  # counts LLM calls, not tool calls
         self._model_arg = model
         self._llm_arg = llm
         self._reasoning_effort_arg = reasoning_effort
@@ -257,8 +243,7 @@ class cfpb_Agent():
         """Build the SQL and RAG tools, using sql_description when a fake one is supplied.
 
         The runner hashes "\n".join(t.description for t in self.tools) as tool_description_sha256, so
-        adding the RAG tool changes it (accepted 2026-12-20: baseline reuse was only for the finished
-        description ablation). The SQL description itself is unchanged (tests/test_baseline_sha.py)."""
+        it covers both descriptions. tests/test_baseline_sha.py guards the SQL description alone."""
         self.tools = [
             build_sql_tool(self.con, sql_description),
             build_rag_tool(self.chroma_col, self.embedder, self.vocab),

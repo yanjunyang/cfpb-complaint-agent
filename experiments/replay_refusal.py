@@ -29,7 +29,7 @@ from complaint_agent.eval.trace_schema import TraceRecord
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "testset" / "refusal_replay.md"
-RUNS = [  # design doc section 5, trial table
+RUNS = [  # trial runs, in order
     ("trial-20261116-0813", "1, no prompt"),
     ("trial-20261116-1923", "2, no prompt"),
     ("trial-20261116-1937", "3, base prompt"),

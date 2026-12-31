@@ -4,7 +4,7 @@ Fake traces: tests/fixtures/fake_traces_statistic.jsonl, one per branch of the d
 (run_id says which). Questions are the real C-004 (gold 15.6) and C-005 (gold 24.6) from
 testset/candidates.jsonl, so the tests break if a gold changes without the fixtures being reviewed.
 
-EXPECTED is the spec: YJ reviews each row, then implements grade_statistic() until all pass.
+EXPECTED is the spec: one row per fixture.
 """
 from decimal import Decimal
 from pathlib import Path
@@ -46,8 +46,6 @@ def test_every_fixture_has_an_expectation():
     assert set(TRACES) == set(EXPECTED)
 
 
-# "run_id" is the argument name below. sorted(EXPECTED) runs once at import (collection)
-# and yields the 13 run_id keys in order; pytest then calls test_grade once per key.
 @pytest.mark.parametrize("run_id", sorted(EXPECTED))
 def test_grade(run_id):
     trace = TRACES[run_id]
@@ -63,7 +61,7 @@ def test_grade(run_id):
 
 
 # --------------------------------------------------------------------------- #
-# Helpers (already implemented; these pass now)
+# Helpers
 # --------------------------------------------------------------------------- #
 
 def test_normalize_ratio_rounds_half_up():

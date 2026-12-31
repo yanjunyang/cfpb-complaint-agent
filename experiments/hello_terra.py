@@ -12,7 +12,6 @@ class State(TypedDict):
     messages: Annotated[list, add_messages]
 
 
-# llm = ChatOpenAI(model="gpt-6.1-terra",reasoning_effort="low")
 llm = ChatOpenAI(model="gpt-5.4-mini",temperature=0.2,reasoning_effort="low")
 
 def chatbot_node(state: State) -> dict:

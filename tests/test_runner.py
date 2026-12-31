@@ -199,7 +199,7 @@ def test_report_flags_repeats_of_different_variants_and_names_old_runs(tmp_path)
 
 
 # --------------------------------------------------------------------------- #
-# Ablation variants (design §7)
+# Ablation variants
 # --------------------------------------------------------------------------- #
 
 def test_full_variant_passes_nothing_to_the_agent():

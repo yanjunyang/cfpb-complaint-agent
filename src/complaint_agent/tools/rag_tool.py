@@ -1,14 +1,10 @@
-"""RAG tool: semantic search over complaint narratives in Chroma (project design §3 "RAG tool and build_index.py").
-
-Division of work (design §8, 2026-12-16): parameter schema, `where` translation, value checks and tests are
-drafted by Claude and reviewed by YJ; the core `search()` (filter -> n_eligible -> exact / HNSW -> dedupe)
-is written by YJ.
+"""RAG tool: semantic search over complaint narratives in Chroma.
 
 Flow of one call:
   1. RagArgs (Pydantic) validates shapes: non-empty query, ISO dates, 1 <= k <= 20.
   2. check_filters(): every filter value must be an exact value that exists in DuckDB; otherwise an error
      text telling the agent to look the full name up with SQL ILIKE. An unknown value is an entity error,
-     not `not_found`, and the two must stay apart (five questions, Q4).
+     not an empty scope, and the two must stay apart.
   3. to_where(): parameters -> Chroma `where`. The LLM never writes Chroma syntax.
   4. search(): count eligible chunks; <= EXACT_MAX_CHUNKS -> exact cosine over all of them, else HNSW;
      keep the best chunk per complaint; top k complaints.
@@ -33,8 +29,8 @@ from complaint_agent.eval.trace_schema import RagHitRef, RagStep
 from complaint_agent.pipeline.build_index import get_paged
 
 K_DEFAULT = 10
-K_MAX = 20                  # placeholder until the baseline run (design §3)
-EXACT_MAX_CHUNKS = 10_000   # measured 2026-12-17 (experiments/measure_exact_threshold.py)
+K_MAX = 20
+EXACT_MAX_CHUNKS = 10_000   # measured with experiments/measure_exact_threshold.py
 HNSW_OVERFETCH = 3          # HNSW asks for HNSW_OVERFETCH * k chunks before deduping by complaint
 
 FILTER_FIELDS = ("company", "product", "issue", "sub_issue", "state")   # string equality filters
@@ -154,8 +150,7 @@ class RagResult:
 
     def to_step(self, args: RagArgs) -> "RagStep":
         """The trace record of this call (trace_schema.RagStep). Takes args because RagResult holds no
-        query or k (same reason as SqlResult.to_step(query)). Ids and scores only, no text.
-        Written by YJ; spec: tests/test_rag_step.py."""
+        query or k (same reason as SqlResult.to_step(query)). Ids and scores only, no text."""
         hits_ref = [RagHitRef(complaint_id=h.complaint_id, chunk_id=h.chunk_id, score=h.score) for h in self.hits]
 
         return RagStep(
@@ -255,11 +250,11 @@ def search(col, embedder, args: RagArgs, vocab: dict[str, frozenset[str]],
 # --------------------------------------------------------------------------- #
 
 NO_NARRATIVES = "No narratives match these filters."
-LLM_HIT_FIELDS = ("company", "product")   # metadata the model sees (decided 2026-12-20)
+LLM_HIT_FIELDS = ("company", "product")   # metadata the model sees
 
 
 def format_for_llm(result: RagResult) -> str:
-    """Compact JSON for the tool message (decided by YJ, 2026-12-20).
+    """Compact JSON for the tool message.
 
     The model sees only what it acts on: complaint_id (to cite), company / product (exact values to reuse
     in SQL, e.g. rag_to_sql), and the text. Not shown, but kept in the trace: score (the order already

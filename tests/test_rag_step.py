@@ -1,4 +1,4 @@
-"""Tests for trace_schema.RagStep and RagResult.to_step(). EXPECTED_STEPS is the spec YJ implements against.
+"""Tests for trace_schema.RagStep and RagResult.to_step(). EXPECTED_STEPS is the spec.
 Ids and scores only, no narrative text; hnsw_short must reach the trace (not recomputable from hits)."""
 import pytest
 

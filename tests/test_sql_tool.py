@@ -1,4 +1,4 @@
-"""Tests for tools/sql_tool.py (project design §3, query boundary layer items 2-4).
+"""Tests for tools/sql_tool.py.
 
 Unit tests use a small temporary DuckDB file, never the real store. The last test runs C-004's
 reference SQL on stores/complaints.duckdb and is skipped if the store has not been built.
@@ -24,8 +24,6 @@ STORE = ROOT / "stores" / "complaints.duckdb"
 @pytest.fixture
 def con(tmp_path):
     """Read-only connection to a 300-row table with the value types the real store has."""
-    # tmp_path is a pytest fixture. Pytest injects it because this
-    # parameter is named tmp_path: a fresh temp directory (a pathlib.Path), removed after the test.
     path = tmp_path / "t.duckdb"
     w = duckdb.connect(str(path))
     w.execute("""
@@ -110,7 +108,7 @@ def test_check_accepts_single_select(con, sql):
 
 @pytest.mark.parametrize("sql, must_mention", [
     ("SELECT 1; SELECT 2", "2"),                            # two statements
-    ("", "got 0"),                                          # zero statements (review 11-03)
+    ("", "got 0"),                                          # zero statements
     ("  ;  ", "got 0"),
     ("-- only a comment", "got 0"),
     ("INSERT INTO t (i) VALUES (1)", "INSERT"),
@@ -129,8 +127,8 @@ def test_check_rejects(con, sql, must_mention):
 ])
 def test_check_known_gap_metadata_queries_pass(con, sql):
     """Known and accepted: DuckDB rewrites read-only PRAGMAs, DESCRIBE and SHOW into SELECTs, and
-    system table functions are plain SELECTs. They cannot change anything; blocking system tables
-    is boundary item 1 (sqlglot whitelist, 2027.01). If this test starts failing after a DuckDB
+    system table functions are plain SELECTs. They cannot change anything; the boundary does
+    not block system tables. If this test starts failing after a DuckDB
     upgrade, the statement types changed: re-check the boundary."""
     assert check_single_select(con, sql) is None
 

@@ -10,14 +10,14 @@ What it does for every spec below:
     takes the single cell as the gold answer;
   * runs every trap SQL (one per wrong-answer pattern) and fails if a trap value equals the gold
     after the question's rounding -- a pattern that cannot be told apart from the gold by the
-    output is not a wrong-answer pattern (testset discipline, design doc section 5);
+    output is not a wrong-answer pattern;
   * runs the tie checks for questions that depend on a ranking;
   * fills numbers into hand-written context turns, builds the JSONL line, validates it with
     testset_schema, and writes testset/candidates.jsonl (lines of other IDs are kept as they are)
     plus testset/layer1_coverage.md.
 
 Gold answers here are produced by SQL written by an LLM. They are candidates: a human still
-decides which questions stay and re-checks each gold (design doc section 5, "co-writing").
+decides which questions stay and re-checks each gold.
 """
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ COVERAGE = ROOT / "testset" / "layer1_coverage.md"
 CREATED = "2026-11-16"
 REMOVED = {"C-015", "C-043"}     # drafted, then withdrawn; reasons are in the coverage file
 
-# Kept in the file with status "dropped" (decided 2026-11-16 after two trial runs on gpt-6.1-terra,
+# Kept in the file with status "dropped" (after two trial runs on gpt-6.1-terra,
 # effort low, no system prompt: runs/scratch/trial-20261116-0813 and trial-20261116-1923).
 _EASY = "passed in trial round 1 and another kept question covers the same trap; dropped to bring the set to about 40"
 DROPPED = {
@@ -613,7 +613,7 @@ stat("C-053", "OK, then what about the first month that is covered?",
            "January 2025 intake was abnormally high overall; the question only asks for the count.")
 
 
-# =========================== H. harder batch (added after trial round 1) ===== #
+# =========================== H. harder batch (added after trial 1) ===== #
 # Trial round 1 (runs/scratch/trial-20261116-0813, gpt-6.1-terra, effort low, no system prompt):
 # all 38 statistic questions passed and 9 of 10 refusals set refused. One-step traps do not
 # separate this model from a perfect one, so this batch asks for logic that takes several

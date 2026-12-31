@@ -1,9 +1,9 @@
 """Add the layer-2 content questions C-112 to C-116: pools, unlabelled candidates, labelling sheet.
 
-Why these five: the November questions have too few narratives in scope for the retrieval ablation (any
-retriever returns the whole scope). Each new one has 200+ narratives in scope, and 20 random ones would
-satisfy the question less than half the time. Two were drafted by Gemini Neon, three by Claude; question
-and criterion wording approved by YJ on 2026-12-28.
+Why these five: most other layer-2 questions have too few narratives in scope for the retrieval ablation
+(any retriever returns the whole scope). Each new one has 200+ narratives in scope, and 20 random ones would
+satisfy the question less than half the time. The questions were drafted
+with LLMs; a human approved the wording of questions and criteria.
 
     PYTHONPATH=src uv run python experiments/add_layer2_questions.py           # build and check only
     PYTHONPATH=src uv run python experiments/add_layer2_questions.py --write   # write the files
@@ -11,8 +11,8 @@ and criterion wording approved by YJ on 2026-12-28.
 Pooling follows testset/layer2_coverage.md: exact vector search, BM25 (k1 = 1.5, b = 0.75) and RRF (c = 60)
 of the top 100 of each, top 20 complaints of each merged. Vectors are computed here from the parquet with
 the project's chunker and embedder, so the Chroma index is not opened. The vector side is checked against the
-C-089 pool. The BM25 stop list of the deleted November stack is lost; STOP below is a new one, so BM25
-ranks are close to the old pools, not identical (the overlap on C-089 is printed).
+C-089 pool. STOP below is not the stop list the earlier pools were built with, so BM25
+ranks are close to those pools, not identical (the overlap on C-089 is printed).
 
 RELEVANCE IS NOT DECIDED HERE: questions are written as "unlabelled"; `probable` IDs go only into the
 author field and are not shown in the sheet.
@@ -147,7 +147,7 @@ def best_per_complaint(chunks: list[dict], scores) -> list[tuple[str, str]]:
 def main(write: bool) -> int:
     rows, embedder = load_rows(), BgeEmbedder()
     by_id = {r["complaint_id"]: r for r in rows}
-    old = [json.loads(line) for line in (POOLS / "C-089.jsonl").open()]     # the November pool used as a check below
+    old = [json.loads(line) for line in (POOLS / "C-089.jsonl").open()]     # an earlier pool, used as a check below
     scopes = [s["filters"] for s in SPECS] + [old[0]["filters"]]
     # BM25 statistics cover the whole corpus; only chunks of the scopes above are kept in memory.
     chunks, tfs, df, n, words = [], [], Counter(), 0, 0
@@ -194,7 +194,7 @@ def main(write: bool) -> int:
                         "date_received": row["date_received_key"], "narrative": row["narrative"]})
         return out, len({c["metadata"]["complaint_id"] for c in scope})
 
-    # The November C-089 pool must come out again on the vector side.
+    # The stored C-089 pool must come out again on the vector side.
     new, _ = pool(old[0]["query"], old[0]["filters"])
     side = lambda rs, k: {r["complaint_id"]: r["ranks"][k] for r in rs if r["ranks"][k]}  # noqa: E731
     same = side(old, "vector") == side(new, "vector")

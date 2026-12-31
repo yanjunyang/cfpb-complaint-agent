@@ -1,9 +1,9 @@
-"""The project's one embedding model: BAAI/bge-small-en-v1.5, run with onnxruntime on CPU (design §3).
+"""The project's one embedding model: BAAI/bge-small-en-v1.5, run with onnxruntime on CPU.
 
-Same model, export and pooling as the temporary stack that built the layer-2 pools (2026-11-16), so the
-RAG tool's vector retrieval is the retriever those pools were built with:
+The layer-2 candidate pools were built with the same model, export and pooling, so the RAG tool's vector
+retrieval is the retriever behind those pools:
 - fp32 ONNX export from the Hugging Face repo Xenova/bge-small-en-v1.5 at a pinned revision; files are
-  checked against SHA-256 before use (the November copy came from an npm tarball with the same hash);
+  checked against SHA-256 before use;
 - 384 dimensions, CLS pooling, L2-normalised; the model's query prefix on queries only.
 
 Weights live in stores/models/ (not in git, rebuildable). Documents are embedded from token ids that the

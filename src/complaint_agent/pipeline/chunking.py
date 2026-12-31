@@ -1,10 +1,10 @@
-"""Split a narrative into token windows: the one chunking rule of the project (design §3).
+"""Split a narrative into token windows: the one chunking rule of the project.
 
-Every retriever (Chroma vectors now, BM25 later, any chunking comparison) calls this function, so all of
+Every retriever (Chroma vectors, BM25) calls this function, so all of
 them see the same chunks. Windows are cut on the embedding model's tokens: at most `max_tokens` tokens
 (510, leaving room for [CLS] and [SEP] in the model's 512), consecutive windows overlap by `overlap`
-tokens, and the last window ends at the last token. Reproduces the pooling stack: 156,205 chunks from
-134,734 narratives, 88.1% single-chunk, longest 18 (checked 2026-12-16).
+tokens, and the last window ends at the last token. On this data: 156,205 chunks from
+134,734 narratives, 88.1% single-chunk, longest 18.
 """
 
 from __future__ import annotations

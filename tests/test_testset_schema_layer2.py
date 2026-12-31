@@ -1,5 +1,5 @@
-"""Schema rules added on 2026-11-16 with the first layer-2 drafts (status 'unlabelled' and the
-composite patterns besides sql_to_rag). The table below is the specification: review it first.
+"""Schema rules for layer-2 questions: status 'unlabelled' and the composite patterns. The table below
+is the specification.
 
 Each case starts from a valid record and changes one thing; `error` is a fragment of the expected
 message, or None when the record must validate.

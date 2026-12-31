@@ -1,4 +1,4 @@
-"""Tests for pipeline/chunking.py: the one chunking rule every retriever uses (design §3).
+"""Tests for pipeline/chunking.py: the one chunking rule every retriever uses.
 
 A tiny word-level tokenizer stands in for bge's WordPiece, so windows can be checked by hand; the
 real-tokenizer reproduction (156,205 chunks) is checked by build_index.py, not here.

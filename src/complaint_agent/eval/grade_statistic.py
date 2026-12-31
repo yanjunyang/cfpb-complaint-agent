@@ -1,4 +1,4 @@
-"""Grade one statistic question from its trace. Pure code, no LLM (project design §6, decided 2026-11-01).
+"""Grade one statistic question from its trace. Pure code, no LLM.
 
     grade_statistic(question, trace) -> GradeResult(passed, failure_category, failure_subtype, diagnostics)
 
@@ -105,7 +105,7 @@ def collect_cells(trace: TraceRecord, answer_type: AnswerType, decimals: int | N
 
 
 def sql_stats(trace: TraceRecord) -> dict[str, Any]:
-    """Trajectory diagnostics (design §6 'SQL Self-Correction Rate'); never affect pass/fail.
+    """Trajectory diagnostics; never affect pass/fail.
 
     self_corrected: an error or an empty result was followed later by a successful, non-empty call.
     It does not require the final answer to be right.
@@ -150,7 +150,7 @@ def grade_statistic(q: StatisticQuestion, trace: TraceRecord) -> GradeResult:
       7. truncation: if the result of 6 is "ungrounded" or "sql_semantic", gold is NOT in cells,
          and sql_stats(trace)["any_truncated"] -> "sql_truncated" instead.
 
-    diagnostics must contain everything from sql_stats(trace), and, once step 6 is reached:
+    Diagnostics: everything from sql_stats(trace) and, once step 6 is reached:
       answer_in_cells, gold_in_cells,
       ungrounded_but_correct  (answer not in cells but == gold),
       extra_precision         (has_extra_precision(answer_value, q.decimals)),

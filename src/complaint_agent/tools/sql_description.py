@@ -1,4 +1,4 @@
-"""The SQL tool's description: what the LLM knows about the database (project design §3 NL2SQL).
+"""The SQL tool's description: what the LLM knows about the database.
 
 Built once at agent start-up and registered as the tool's `description`, so it is sent with EVERY
 LLM call of the ReAct loop: it is the agent's only source of schema knowledge, and its length is
@@ -14,7 +14,7 @@ Three parts:
                      e.g. "Closing your account" vs "Closing an account");
                    - every other VARCHAR column with <= LIST_MAX distinct values, except NOT_LISTED.
 
-`list_values=False` builds the ablation variant "no-values" (design §7): no value listing at all (neither
+`list_values=False` builds the ablation variant "no-values": no value listing at all (neither
 the hierarchy nor the low-cardinality columns) and no rule 3, which only refers to those listings. Rules
 and schema lines are otherwise identical. The default (full) text must stay byte-identical to the one the
 layer-1 baseline ran with: tests/test_baseline_sha.py checks its sha256.

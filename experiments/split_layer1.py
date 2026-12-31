@@ -1,6 +1,6 @@
 """Split the 45 layer-1 questions 1 : 1 into a tuning set and a blind set, by question family.
 
-Rules (项目设计 §5, decided 2026-11-21 and 2026-12-12):
+Rules:
 - A family is a group sharing a context, a distinctive reference-SQL skeleton, or an entity trap;
   a whole family goes to one side. A plain COUNT/share with WHERE filters is not a distinctive
   skeleton (otherwise every question would be one family).
@@ -33,7 +33,7 @@ FAMILIES: dict[str, list[str]] = {
     # C-073 is C-004's skeleton (sub-issue share of its parent issue);
     # C-027 is C-054's skeleton (signed % change between two periods, base-period trap).
     # C-050 (same overdraft sub-issue as C-073, whole-scope denominator) is NOT in this family:
-    # it shares a denominator decision, not SQL (YJ, 2026-12-12).
+    # it shares a denominator decision, not SQL.
     "F01": ["C-004", "C-005", "C-054", "C-071", "C-073", "C-027"],
     # both wording variants of one sub-issue / issue must be counted
     "F02": ["C-018", "C-019"],
@@ -43,7 +43,7 @@ FAMILIES: dict[str, list[str]] = {
     "F04": ["C-064", "C-065"],
     # count of state-field values passing a strict comparison (ties excluded)
     "F05": ["C-033", "C-066"],
-    # C-032 / C-063 are separate families: C-063 adds a two-period comparison (YJ, 2026-12-12).
+    # C-032 / C-063 are separate families: C-063 adds a two-period comparison.
 }
 
 

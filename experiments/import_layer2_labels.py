@@ -1,13 +1,13 @@
-"""Write YJ's layer-2 relevance labels into testset/candidates.jsonl.
+"""Write the human layer-2 relevance labels into testset/candidates.jsonl.
 
-Inputs (both hand-edited by YJ, nothing here judges relevance):
+Inputs (both edited by hand, nothing here judges relevance):
   testset/layer2_labelling yj.md     -- R / N / D per complaint and question column
   testset/layer2_review_uncertain.md -- final decision for every cell that had '?' or was empty
 
 What it writes, per question still 'unlabelled' (questions listed in HOLD are skipped):
   relevant_ids / relevant_ids_by_entity  <- cells labelled R
-  known_distractor_ids                   <- cells labelled D, plus the writer's distractors that YJ
-                                            labelled N or D (all are 'not relevant' by YJ's label;
+  known_distractor_ids                   <- cells labelled D, plus the writer's distractors that were
+                                            labelled N or D (all are 'not relevant' by that label;
                                             the writer's reason text is kept when there is one)
   gold_is_complete                       <- True only if every pool of the question holds its whole scope
   status                                 <- 'candidate'

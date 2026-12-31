@@ -1,9 +1,9 @@
-"""Grade one composite question from its trace. Pure code, no LLM (rules and reasons: project design §6).
+"""Grade one composite question from its trace. Pure code, no LLM.
 
     grade_composite(question, trace) -> GradeResult(passed, failure_category, failure_subtype, diagnostics)
 
 "Entity" = a value of q.entity_field (a company, state, product or sub-issue). Words "returned", "cited",
-"relevant" as in grade_content.py. Decided 2026-12-26, revised 2026-12-27 (YJ). First match wins.
+"relevant" as in grade_content.py. First match wins.
 
 Every pattern:
   1. run_error, or no final output                                  -> runtime_error        (1)
@@ -63,7 +63,7 @@ EntityOf = Callable[[str, str], str | None]     # (complaint_id, entity_field) -
 
 
 # --------------------------------------------------------------------------- #
-# Helpers (Claude). Facts about the trace; no pass/fail decisions here.
+# Helpers. Facts about the trace; no pass/fail decisions here.
 # --------------------------------------------------------------------------- #
 
 @lru_cache(maxsize=1)
@@ -96,7 +96,7 @@ def names_entity(sql: str, field: str) -> bool:
 
 def found_by_counting(q: CompositeQuestion, trace: TraceRecord, entity: str) -> bool:
     """True if some SQL call counted, did not name the entity itself, and returned `entity`. Before or
-    after the retrieval are both fine (YJ 2026-12-27)."""
+    after the retrieval are both fine."""
     for step in trace.sql_steps():
         if step.error is not None:
             continue
@@ -181,7 +181,7 @@ def composite_diagnostics(q: CompositeQuestion, trace: TraceRecord, entity_of: E
 
 
 # --------------------------------------------------------------------------- #
-# Decision tree (Claude writes, YJ reviews: agreed 2026-12-26). Rules in the module docstring.
+# Decision tree. Rules in the module docstring.
 # --------------------------------------------------------------------------- #
 
 def _citation_failure(q: CompositeQuestion, facts: dict[str, Any]) -> str | None:

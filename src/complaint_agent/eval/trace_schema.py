@@ -2,10 +2,9 @@
 
 Single source of truth for both sides:
   * the runner / agent WRITES these records (one per question, also when the run crashes);
-  * the graders READ them (grade_statistic.py, later the content / refusal graders).
+  * the graders READ them (eval/grade_*.py).
 
 Rule of growth (same as testset_schema.py): fields are added when the first grader needs them.
-Today this is enough to grade statistic questions (decided 2026-11-01, project design §3 / §6).
 
 Writer contract (the agent side must follow it, or grading is wrong without an error):
   * numbers in SQL output are written as JSON numbers, not strings (DuckDB DECIMAL -> float);
@@ -44,7 +43,7 @@ class LlmStep(Strict):
     output_tokens: int
     latency_ms: int
     # Both are subsets of input_tokens and are billed at their own rates (config/prices.json).
-    # None = the provider did not report it, or the trace predates the field (2026-11-16);
+    # None = the provider did not report it, or the trace predates the field;
     # the cost report then falls back to the list price for all input tokens and says so.
     cached_input_tokens: int | None = None
     cache_write_tokens: int | None = None
