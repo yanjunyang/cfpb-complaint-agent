@@ -72,4 +72,6 @@ uv run pytest
 uv run python -m complaint_agent.eval.runner run --ids C-004 C-098 --repeats 1 --label smoke
 ```
 
+GitHub runs the unit tests on every push. The agent itself is checked on my machine: before a push that changes it, a hook reruns 44 tuning questions and stops the push if something broke (enable it with `git config core.hooksPath .githooks`).
+
 This is an offline project; it is not deployed. Code is under the [MIT license](LICENSE). The data is in the public domain; narratives are unverified accounts.

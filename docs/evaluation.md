@@ -49,6 +49,25 @@ The tuning questions that need narratives had 8 failures over three runs, with t
 
 **Citing the wrong example.** The right complaint was in the search results, but the agent cited a similar one that did not fit the question.
 
+## Catching a change that breaks something
+
+A one-line change to the agent's instructions can break questions it used to answer, and nothing crashes when that happens. So before a change to the agent is pushed to GitHub, a script on my machine reruns 44 of the tuning questions and stops the push if the agent got clearly worse. This is called a *regression check*. It takes about 7 minutes and $0.18.
+
+**Why one wrong answer does not stop the push.** The same agent can answer a question correctly now and get it wrong a minute later. When I tested the check with a change that only added a comment, 2 of the 44 questions failed: in one the agent mistyped a complaint number, and in the other the grading code misread a correct answer. Both passed when asked again. So a question that fails is asked up to two more times, and the push stops only in two cases:
+
+- **The same question fails three times in a row.** That question is broken, not unlucky.
+- **Six or more questions fail in the first round.** An unchanged agent usually fails one or two, so six means something broke widely.
+
+**It catches a real mistake.** When I first added narrative search, the agent's instructions still said that the complaints table was its only source, and it refused questions it could have answered. I put those old instructions back to test the check: 18 of the 44 questions failed, and the push was stopped.
+
+**What it misses.** I estimated this by simulation, using how often each question had failed before, so the numbers are rough. An unchanged agent is stopped about 3% of the time. A question that always fails is always caught. A question that starts failing half the time is missed about 85% of the time, because it rarely fails three times in a row. Passing therefore means "nothing broke outright", not "nothing got worse". To compare two versions properly, I run the full set three times.
+
+**Three other choices:**
+
+- **Only tuning questions are used.** If a blind question could stop a push, I would end up changing the agent until it passed, and it would no longer be blind.
+- **Two tuning questions are left out,** because the current agent fails them most of the time anyway: the Zelle question above, and one about a bank holding U.S. Treasury checks.
+- **If the check cannot finish, that is not a pass.** Without a network connection or an API key, it says that it did not run and stops the push.
+
 ## Two experiments
 
 For both, I wrote down my prediction and the rule for deciding before running them.

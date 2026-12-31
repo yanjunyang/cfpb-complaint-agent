@@ -128,9 +128,11 @@ def summary(result: Result, questions: list[Any]) -> str:
     rows = [row for tries in result.attempts.values() for row in tries]
     n, failed = len(result.attempts), len(result.first_round_failures)
     out = [f"First round: {n - failed}/{n} passed."]
+    if len(result.run_dirs) > 1:
+        out[0] += f" Reran the {failed} that failed:"
     for qid in result.first_round_failures:
-        tries = ", ".join("passed" if r["passed"] else r["failure_subtype"] for r in result.attempts[qid])
-        out += [f"  {qid} [{tries}]", f"    {text[qid]}"]
+        first, *reruns = ["passed" if r["passed"] else f"failed ({r['failure_subtype']})" for r in result.attempts[qid]]
+        out += [f"  {qid}: {first}" + "".join(f", rerun {i} {r}" for i, r in enumerate(reruns, 1)), f"    {text[qid]}"]
     seconds = sum(r["wall_ms"] or 0 for r in rows) / 1000
     out.append(f"{len(rows)} question runs, {seconds / 60:.1f} min, "
                f"${sum(r['cost_usd'] or 0 for r in rows):.2f}. Logs: {result.run_dirs[0].parent}")
