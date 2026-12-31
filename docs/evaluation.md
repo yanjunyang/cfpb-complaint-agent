@@ -1,55 +1,71 @@
 # How the agent is evaluated
 
-Details behind the results in the [README](../README.md), which explains the data, the four question types and the split into tuning and blind questions. In the code and in [`testset/`](../testset/README.md), parts 1 and 2 are called layer 1 and layer 2.
+The agent answers questions about bank complaints, using SQL to count and a search tool to read what consumers wrote (their *narratives*). This page explains how I check its answers; the [README](../README.md) has the short version.
 
-## Grading
+## One question, start to finish
 
-Grading is done by code, not by another AI model. It reads the final answer and a log of every step the agent took.
+> How many 2025 checking or savings complaints were filed against the company behind Cash App?
 
-- **Number questions:** the number must match the correct one and must appear in a SQL result. If the model did the arithmetic itself, the answer fails even when it is right, because nobody can check how it got there.
-- **Example questions:** the agent must cite enough complaints that were labelled as matching the question, and it must have found them in its own search.
-- **Combined questions:** the steps in between are checked too, such as whether the company was really found in the data.
-- **Refusals:** the agent must mark the answer as a refusal and not give a number as the answer.
+No company in the data is called Cash App. A good answer takes two steps: search the narratives to find that these complaints are filed under Block, Inc., then count Block's complaints with SQL. The correct number is 3,575.
 
-Every failed answer gets one cause, such as "wrong tool" or "relevant complaint not found", so it is clear what to fix.
+Every query, search and result goes into a log. Grading code then reads the log and the final answer. This question passes only if the number is 3,575, that number appears in a SQL result, and a complaint against Block appears in the agent's search results. Knowing the company from memory is not enough: the data has to confirm it.
 
-## Questions and labels
+No AI model takes part in the grading, so the same answer always gets the same grade.
 
-AI models drafted most questions and the SQL for the correct answers; I decided which to keep. For the 34 number questions, a second query written separately gave the same answers. To decide which complaints match an example question, I read and labelled 560 of them by hand. For five questions added later, an AI model labelled 146 more, and I decided the 22 it was unsure about. In the keyword-search experiment, most labels for one more question came from two AI models that agreed.
+## What counts as a pass
 
-Related questions, such as two that search the same complaints, always go to the same side of the split, so that improving the agent on one does not give away the other. Twelve questions are follow-ups that only make sense with the earlier conversation.
+There are 91 questions of four types:
 
-**One slip.** The first blind run of part 1 also printed the cause of its single failure. The evaluation script now has a `--blind` option that hides this.
+| Type | Passes when | Questions |
+|---|---|---|
+| **Number** | The number is correct and appears in a SQL result. If the model did the arithmetic itself, it fails even when right, because nobody can check how it got there. | 34 |
+| **Example** | It cites as many matching complaints as the question asks for, all found by its own search. If none exist, it says so. | 27 |
+| **Combined** | Both steps are right, and the link between them comes from the data, as in the Cash App question. | 15 |
+| **Refusal** | It marks the answer as a refusal and does not give a number instead. | 15 |
+
+Each failed answer is given one cause, such as "wrong tool" or "matching complaint not found", which shows what to fix.
+
+## Where the correct answers come from
+
+**Numbers** come from SQL queries on a fixed copy of the data. For the 34 number questions, a second query, written separately, gave the same results.
+
+**Matching complaints** had to be decided by reading. Where a question covers few complaints, I read them all. Where it covers hundreds, I read the top 20 results from each of three search methods, and anything outside those counts as not matching. That came to 560 complaints, labelled by hand.
+
+**AI models helped in some places.** They drafted most questions and SQL queries, and I decided which to keep. For five questions added later, an AI model labelled 146 complaints and I decided the 22 it was unsure about; on 53 complaints I had already labelled, it agreed with me every time. For one question in the keyword experiment below, most labels come from two AI models that agreed.
+
+## Keeping the score honest
+
+Scoring the agent on the same questions I used to improve it would mean little. So 46 questions are for improving it (*tuning*) and 45 are only for scoring (*blind*). On the blind ones I see how many passed, not which. Closely related questions always go to the same side.
+
+The model's answers vary, so every question is run three times and all three results are reported. A difference no bigger than that variation is not treated as an improvement.
+
+One slip: the first blind run also printed the cause of its single failure. The script now has a `--blind` option that hides this.
+
+## What still fails
+
+The tuning questions that need narratives had 8 failures over three runs, with two causes, four each.
+
+**Relying on memory.** Asked about the company that operates the payment service Zelle, the agent named it and counted its complaints correctly, but never searched the narratives to confirm the link. Nothing in the data backs that answer, so it fails.
+
+**Citing the wrong example.** The right complaint was in the search results, but the agent cited a similar one that did not fit the question.
+
+## Two experiments
+
+For both, I wrote down my prediction and the rule for deciding before running them.
+
+**Should the agent be told which values each column can hold?** The SQL tool's description lists them, such as every product and complaint category. Without the list, just as many questions passed, but each cost about twice as much, because the shorter prompt no longer qualified for the provider's discount on repeated text. The list stays.
+
+**Would adding keyword search find more matching complaints?** The agent searches by meaning, so "fake" can match "counterfeit". I compared that with a mix of meaning and exact keywords (*hybrid search*) on 10 questions, counting the matching complaints in each method's top 10 results. The hybrid found more on 3 questions, fewer on 1, and the same number on 6. My rule needed at least 6 wins with no losses, or 8 wins with 1 loss, because anything closer could easily be chance. So this test cannot tell the two apart, and the agent keeps searching by meaning, as planned.
 
 ## Time and cost
 
-Measured on the blind questions with `gpt-6.1-terra` at low reasoning effort. p95 is the time within which about 95% of questions finish.
+Measured on the blind questions with OpenAI's `gpt-6.1-terra` at low reasoning effort.
 
-| | p95 time per question | Cost per question |
+| Questions | 95% finish within | Cost per question |
 |---|---|---|
-| Part 1 | 10–11 s | $0.002 |
-| Part 2 | 16–17 s | $0.007 |
+| SQL only | 10–11 s | $0.002 |
+| Also using narratives | 16–17 s | $0.007 |
 
-## Failures
+## Where to look in the repo
 
-The 8 failures in the part 2 tuning runs have two causes, four each:
-
-- **It relied on memory instead of the data.** Asked about the company that operates the payment service Zelle, the agent named the company and counted its complaints correctly, but never searched the narratives to confirm the link. That counts as a failure, because nothing in the data backs the answer.
-- **It cited the wrong example.** The right complaint was in its search results, but it cited a similar one that did not fit the question.
-
-## Experiments
-
-For each one, I wrote down the expected result and the rule for deciding before running it.
-
-**1. Should the agent be told which values each column can hold?** The description of the SQL tool lists them, for example every product and complaint category. Removing the list did not change how many questions passed, but each question cost about twice as much: the shorter prompt no longer qualified for the provider's discount on repeated text. The list stays.
-
-**2. Does adding keyword search find more of the relevant complaints?** The agent searches by meaning (vector search). I compared that with a hybrid that also matches exact words (BM25), on the 10 questions with enough complaints to tell them apart. For each question I checked which method had more of the relevant complaints in its top 10 results. The hybrid was better on 3, worse on 1 and equal on 6. My rule required at least 6 better and none worse, or 8 better and 1 worse, so this test cannot tell them apart. The agent uses vector search, as decided before the test.
-
-## Search
-
-The agent first narrows the narratives by company, product or date, then ranks them by meaning. Up to 10,000 pieces of text it compares every one, because the vector database's faster approximate search sometimes missed results under narrow filters.
-
-## Where the records are
-
-- [`testset/`](../testset/README.md): questions, labels and a log of every change to them.
-- [`runs/`](../runs/): logs and reports of the main runs.
+The questions, labels and a log of every change to them are in [`testset/`](../testset/README.md), and the logs and reports of the main runs are in [`runs/`](../runs/). There, the 45 SQL-only questions are called layer 1 and the 46 that involve narratives layer 2.
