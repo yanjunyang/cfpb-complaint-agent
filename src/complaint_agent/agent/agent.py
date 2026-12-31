@@ -1,6 +1,5 @@
 from typing import Annotated, Any
 from typing_extensions import TypedDict
-from datetime import datetime
 import time
 import json
 import duckdb
@@ -417,12 +416,3 @@ class cfpb_Agent():
                     record["run_error"] = (record["run_error"] or "") + f"\n[trace schema] {e}"
             recorder.write_trace(record, trace_path)
         return record
-
-
-if __name__ == "__main__":
-    agent = cfpb_Agent()
-    question_1 = "In April 2026, what percentage of Citi's credit card complaints had the sub-issue 'Application denied', out of all Citi credit card complaints under the same parent issue? Answer as a percentage to one decimal place."
-    question_2 = "Among credit card complaints received in March 2025 from California under the issue 'Trouble using your card', did any consumer say their card was locked while travelling abroad?"
-    stamp = datetime.now().strftime("%Y%m%d-%H%M")
-    result = agent.invoke(question=question_1, stamp=stamp)
-    print(result)
